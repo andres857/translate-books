@@ -18,6 +18,9 @@ backend/tests/fixtures/*.pdf
 backend/tests/fixtures/*.json
 backend/tests/output/
 
+# Logs y veredictos del flujo (/flujo)
+.claude/runs/
+
 # Frontend
 node_modules/
 .next/
