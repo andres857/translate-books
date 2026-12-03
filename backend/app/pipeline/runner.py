@@ -14,10 +14,11 @@ from typing import Callable
 
 import pymupdf
 
+from app.pipeline import analysis_cache
 from app.pipeline.analyze import analyze
 from app.pipeline.fonts import FontResolver
 from app.pipeline.glossary import GlossaryProposal, discover_glossary, mine_candidates
-from app.pipeline.ocr import ocr_available, ocr_segments
+from app.pipeline.ocr import OCR_DPI, ocr_available, ocr_segments
 from app.pipeline.protect import Protector
 from app.pipeline.rebuild import rebuild
 from app.pipeline.translate import Cache, Translator, collect_proper_names, shorten_segments, translate_segments
@@ -114,8 +115,27 @@ def spanish_filename(title_es: str, fallback: str) -> str:
     return f"{name[:150].rstrip()} (ES).pdf"
 
 
-def _analyze_and_ocr(doc: pymupdf.Document, opts: PipelineOptions, tick, report_extra: dict) -> list[PageInfo]:
-    """Análisis del PDF y OCR del texto dentro de imágenes (solo donde hace falta). No llama a ningún modelo."""
+def _analyze_and_ocr(doc: pymupdf.Document, opts: PipelineOptions, tick, report_extra: dict,
+                     pdf_path: Path | None = None) -> list[PageInfo]:
+    """Análisis del PDF y OCR del texto dentro de imágenes (solo donde hace falta). No llama a ningún modelo.
+
+    Con `pdf_path` bajo uploads_dir y sin only_pages, el resultado se guarda junto al PDF y se reutiliza."""
+    use_cache = pdf_path is not None and not opts.only_pages and analysis_cache.enabled_for(pdf_path)
+    ocr_key = f"ocr={int(bool(opts.ocr))}|dpi={OCR_DPI}|lang=eng"
+    if use_cache:
+        cached = analysis_cache.load(pdf_path, ocr_key)
+        if cached is not None:
+            pages, warns = cached
+            tick("analyze", 0, len(doc))
+            tick("analyze", len(doc), len(doc))
+            if opts.ocr and ocr_available() and any(p.kind in ("image_only", "scanned", "mixed") for p in pages):
+                tick("ocr", sum(p.kind in ("image_only", "scanned", "mixed") for p in pages),
+                     sum(p.kind in ("image_only", "scanned", "mixed") for p in pages))
+            report_extra["advertencias"].extend(warns)
+            return pages
+    n_warns_before = len(report_extra["advertencias"])
+    ocr_failed = False
+
     tick("analyze", 0, len(doc))
     pages = analyze(doc, opts.only_pages or None)
     tick("analyze", len(doc), len(doc))
@@ -149,6 +169,7 @@ def _analyze_and_ocr(doc: pymupdf.Document, opts: PipelineOptions, tick, report_
                 except Exception as e:  # noqa: BLE001
                     log.warning("OCR falló en la página %s: %s", info.number, e)
                     info.flag("No se pudo aplicar OCR a esta página")
+                    ocr_failed = True  # fallo posiblemente transitorio: no se congela en la caché
                     continue
                 # lo que ya es texto real del PDF (en cualquier orientación, también curvo) no se lee por OCR
                 page = doc[info.number - 1]
@@ -178,6 +199,8 @@ def _analyze_and_ocr(doc: pymupdf.Document, opts: PipelineOptions, tick, report_
                 p.segments = []
                 p.needs_review, p.review_reasons = False, []
 
+    if use_cache and not ocr_failed:  # antes de que nada mute los bloques (la traducción los modifica)
+        analysis_cache.save(pdf_path, ocr_key, pages, report_extra["advertencias"][n_warns_before:])
     return pages
 
 
@@ -244,7 +267,7 @@ def run_pipeline(
     doc = pymupdf.open(input_pdf)
     if doc.is_encrypted:
         raise ValueError("El PDF está protegido con contraseña")
-    pages = _analyze_and_ocr(doc, opts, tick, report_extra)
+    pages = _analyze_and_ocr(doc, opts, tick, report_extra, input_pdf)
 
     # ---------------------------------------------------------------- protección
     tick("protect", 0, 1)
@@ -444,7 +467,7 @@ def prepare_book(
     with pymupdf.open(input_pdf) as doc:
         if doc.is_encrypted:
             raise ValueError("El PDF está protegido con contraseña")
-        pages = _analyze_and_ocr(doc, opts, tick, report_extra)
+        pages = _analyze_and_ocr(doc, opts, tick, report_extra, input_pdf)
         title_segs, _ = _title_segments(pages, doc)
         title = doc.metadata.get("title") or " ".join(s.text for s in title_segs)
     tick("protect", 0, 1)
