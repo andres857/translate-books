@@ -51,8 +51,9 @@ def _lost_drawings(pa: pymupdf.Page, pb: pymupdf.Page, info: PageInfo) -> list[p
     def key(d):
         return (d["type"], tuple(round(v) for v in d["rect"]), str(d.get("fill")), str(d.get("color")))
 
-    before = {key(d): pymupdf.Rect(d["rect"]) for d in pa.get_drawings()}
-    missing = Counter(key(d) for d in pa.get_drawings()) - Counter(key(d) for d in pb.get_drawings())
+    drawings_a = pa.get_drawings()
+    before = {key(d): pymupdf.Rect(d["rect"]) for d in drawings_a}
+    missing = Counter(key(d) for d in drawings_a) - Counter(key(d) for d in pb.get_drawings())
     lines = [pymupdf.Rect(r) for s in info.segments if s.action == "translate" for r in s.line_rects]
     lost = []
     for k in missing:
@@ -64,7 +65,12 @@ def _lost_drawings(pa: pymupdf.Page, pb: pymupdf.Page, info: PageInfo) -> list[p
             continue
         lost.append(r)
     if lost:
-        lost = [r for r in lost if _graphics_differ(pa, pb, r)]
+        # un solo render sin texto por página (solo si hay candidatos); False = no se pudo renderizar
+        try:
+            renders = (_without_text(pa), _without_text(pb))
+        except Exception:  # noqa: BLE001
+            renders = False
+        lost = [r for r in lost if _graphics_differ(pa, pb, r, renders)]
     return lost
 
 
@@ -79,12 +85,18 @@ def _without_text(page: pymupdf.Page, dpi: int = 100) -> tuple[Image.Image, floa
     return _render(pg, dpi), dpi / 72.0
 
 
-def _graphics_differ(pa: pymupdf.Page, pb: pymupdf.Page, r: pymupdf.Rect) -> bool:
-    """¿Se nota la ausencia del gráfico? Compara ambas páginas sin texto dentro de su zona."""
-    try:
-        (ia, k), (ib, _) = _without_text(pa), _without_text(pb)
-    except Exception:  # noqa: BLE001
+def _graphics_differ(pa: pymupdf.Page, pb: pymupdf.Page, r: pymupdf.Rect, renders=None) -> bool:
+    """¿Se nota la ausencia del gráfico? Compara ambas páginas sin texto dentro de su zona.
+    `renders` son los renders ya hechos ((img_a, k), (img_b, k)), o False si fallaron; sin ellos se
+    renderizan aquí."""
+    if renders is None:
+        try:
+            renders = (_without_text(pa), _without_text(pb))
+        except Exception:  # noqa: BLE001
+            return True
+    if renders is False:
         return True
+    (ia, k), (ib, _) = renders
     box = (int(r.x0 * k) - 1, int(r.y0 * k) - 1, int(r.x1 * k) + 2, int(r.y1 * k) + 2)
     diff = ImageChops.difference(ia.crop(box), ib.crop(box)).convert("L").point(lambda v: 255 if v > 40 else 0)
     hist = diff.histogram()
