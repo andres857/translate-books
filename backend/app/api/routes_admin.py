@@ -4,8 +4,10 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 
+import pymupdf
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, case, func, select, update
@@ -39,6 +41,16 @@ def _segment(s: Segment) -> dict:
             "edited": bool(s.edited)}
 
 
+@lru_cache(maxsize=64)
+def _pdf_author(path: str, mtime_ns: int) -> str | None:
+    """Autor de los metadatos del PDF, memorizado por (ruta, mtime_ns): el resumen no reabre el PDF en cada llamada."""
+    try:
+        with pymupdf.open(Path(path)) as pdf:
+            return (pdf.metadata or {}).get("author") or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def book_info(job: Job) -> dict:
     """Título, subtítulo y autor para la cabecera. El título traducido suele venir como «Título - Subtítulo».
     El autor sale del nombre del archivo («… (Carole Taylor).pdf»); si no, de los metadatos del PDF."""
@@ -53,11 +65,10 @@ def book_info(job: Job) -> dict:
             break
     if author is None:
         try:
-            import pymupdf
-            with pymupdf.open(Path(doc.path)) as pdf:
-                author = (pdf.metadata or {}).get("author") or None
-        except Exception:  # noqa: BLE001
-            author = None
+            mtime_ns = Path(doc.path).stat().st_mtime_ns
+        except OSError:
+            mtime_ns = None
+        author = _pdf_author(str(doc.path), mtime_ns) if mtime_ns is not None else None
     return {"title": title.strip(), "subtitle": subtitle.strip() or None, "author": author,
             "source_lang": "EN", "target_lang": "ES"}
 

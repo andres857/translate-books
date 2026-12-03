@@ -2,7 +2,8 @@
 
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { getSummary, type JobSummary } from "@/lib/api";
+import { getJob, getSummary, type JobSummary } from "@/lib/api";
+import { isFinalStatus, startJobPolling } from "@/lib/admin-job-poll";
 import { IconArrowLeft, IconChevron, IconDownload, IconText, IconWarn } from "../../../components/art";
 import { Compare } from "./compare";
 import { Summary } from "./summary";
@@ -64,13 +65,24 @@ export default function AdminJobPage({ params }: { params: Promise<{ id: string 
     void reload();
   }, [reload]);
 
-  // mientras el libro se procesa, el resumen se refresca solo
-  const status = data?.job.status;
+  // mientras el libro se procesa se sondea el estado ligero (getJob); el resumen completo solo se vuelve a pedir
+  // cuando cambia el estado (ver lib/admin-job-poll.ts). Todo setState ocurre en callbacks, no en el cuerpo del efecto.
+  const jobRef = useRef(data?.job);
+  useEffect(() => { jobRef.current = data?.job; });
+  const polling = data ? !isFinalStatus(data.job.status) : false;
   useEffect(() => {
-    if (!status || ["done", "failed", "cancelled"].includes(status)) return;
-    const timer = setInterval(reload, 2500);
-    return () => clearInterval(timer);
-  }, [status, reload]);
+    const initialJob = jobRef.current;
+    if (!polling || !initialJob) return;
+    return startJobPolling({
+      id,
+      initialJob,
+      getJob,
+      getSummary,
+      onJob: (job) => { setData((d) => (d ? { ...d, job } : d)); setError(null); },
+      onSummary: (d) => { setData(d); setError(null); },
+      onError: setError,
+    });
+  }, [polling, id]);
 
   if (!data) {
     return (
