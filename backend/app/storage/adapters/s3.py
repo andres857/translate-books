@@ -129,6 +129,10 @@ class S3StorageAdapter(StoragePort):
             self.client.download_fileobj(self.bucket, key, buf, Config=self.transfer)
         return buf.getvalue()
 
+    def download_to(self, key, fileobj) -> None:
+        with self._op("download", key):
+            self.client.download_fileobj(self.bucket, key, fileobj, Config=self.transfer)
+
     def read_head(self, key, length=64) -> bytes:
         with self._op("read_head", key):
             r = self.client.get_object(Bucket=self.bucket, Key=key, Range=f"bytes=0-{length - 1}")

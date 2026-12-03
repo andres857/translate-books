@@ -54,6 +54,10 @@ class StoragePort(ABC):
     def download(self, key: str) -> bytes:
         """Contenido completo del objeto (descarga multiparte en el adaptador)."""
 
+    def download_to(self, key: str, fileobj: BinaryIO) -> None:
+        """Escribe el objeto en `fileobj`. Por defecto usa `download()`; los adaptadores lo hacen en streaming."""
+        fileobj.write(self.download(key))
+
     @abstractmethod
     def read_head(self, key: str, length: int = 64) -> bytes:
         """Primeros bytes del objeto (para comprobar el tipo real tras una subida directa)."""

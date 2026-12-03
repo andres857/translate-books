@@ -3,7 +3,9 @@ from __future__ import annotations
 import hashlib
 import os
 import threading
+import uuid
 import weakref
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -102,10 +104,11 @@ def job_status(job: Job, review: list[dict] | None = None) -> dict:
     }
 
 
-def _create_job_from_bytes(db: Session, data: bytes, filename: str, rights_confirmed: bool, source_lang: str,
-                          target_lang: str, mode: JobMode, ocr_lang: OcrLang, correct_ocr: bool, p: Principal) -> dict:
-    """Valida el PDF, lo guarda en `uploads_dir` y encola el job (común a la subida directa y a la de S3)."""
-    st = get_settings()
+CHUNK = 1024 * 1024  # trozo de copia/lectura: el PDF nunca se mantiene entero en memoria
+
+
+def _check_job_options(rights_confirmed: bool, source_lang: str, target_lang: str, mode: JobMode, p: Principal) -> None:
+    """Validaciones que no dependen del archivo (mismo orden y mensajes de siempre)."""
     if not rights_confirmed:
         raise HTTPException(400, "Debes confirmar que tienes derechos de uso sobre el libro.")
     if mode == "prepare" and not p.is_admin:  # preparar es para el Playground (administración)
@@ -115,12 +118,45 @@ def _create_job_from_bytes(db: Session, data: bytes, filename: str, rights_confi
             raise HTTPException(400, "Este equipo no tiene OCRmyPDF/Tesseract instalados; no se puede digitalizar.")
     elif (source_lang, target_lang) != ("en", "es"):
         raise HTTPException(400, "Por ahora solo se admite traducción de inglés a español.")
-    if len(data) > st.max_upload_mb * 1024 * 1024:
+
+
+@contextmanager
+def _incoming_file():
+    """Ruta de un temporal `.incoming-<uuid>.pdf` en `uploads_dir` (nombre generado por el servidor). Se borra
+    siempre al salir si no se movió al destino."""
+    st = get_settings()
+    st.uploads_dir.mkdir(parents=True, exist_ok=True)
+    tmp = st.uploads_dir / f".incoming-{uuid.uuid4().hex}.pdf"
+    try:
+        yield tmp
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _hash_file(path: Path) -> tuple[str, int]:
+    h, size = hashlib.sha256(), 0
+    with path.open("rb") as f:
+        while chunk := f.read(CHUNK):
+            h.update(chunk)
+            size += len(chunk)
+    return h.hexdigest(), size
+
+
+def _create_job_from_file(db: Session, tmp: Path, sha: str, size: int, filename: str, rights_confirmed: bool,
+                          source_lang: str, target_lang: str, mode: JobMode, ocr_lang: OcrLang, correct_ocr: bool,
+                          p: Principal) -> dict:
+    """Valida el PDF ya volcado en `tmp`, lo mueve a `uploads_dir/<sha>/original.pdf` y encola el job (común a la
+    subida directa y a la de S3). El borrado del temporal lo hace quien lo creó."""
+    st = get_settings()
+    _check_job_options(rights_confirmed, source_lang, target_lang, mode, p)
+    if size > st.max_upload_mb * 1024 * 1024:
         raise HTTPException(413, f"El archivo supera el límite de {st.max_upload_mb} MB.")
-    if not data.startswith(b"%PDF"):
+    with tmp.open("rb") as f:
+        head = f.read(4)
+    if head != b"%PDF":
         raise HTTPException(400, "El archivo no es un PDF válido.")
     try:
-        with pymupdf.open(stream=data, filetype="pdf") as pdf:
+        with pymupdf.open(str(tmp), filetype="pdf") as pdf:
             encrypted, page_count = pdf.is_encrypted or pdf.needs_pass, len(pdf)
     except Exception:  # noqa: BLE001  cualquier fallo de PyMuPDF al abrir significa PDF dañado
         raise HTTPException(400, "No pudimos abrir el PDF. Puede estar dañado.") from None
@@ -129,12 +165,13 @@ def _create_job_from_bytes(db: Session, data: bytes, filename: str, rights_confi
     if page_count == 0:
         raise HTTPException(400, "El PDF no tiene páginas.")
 
-    sha = hashlib.sha256(data).hexdigest()
     folder = st.uploads_dir / sha
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "original.pdf"
     if not path.exists():
-        path.write_bytes(data)
+        os.replace(tmp, path)
+    else:
+        tmp.unlink(missing_ok=True)  # se conserva el original existente
     doc = Document(original_name=filename or "libro.pdf", path=str(path), sha256=sha, page_count=page_count)
     db.add(doc)
     db.flush()
@@ -164,9 +201,19 @@ def create_job(
     Es `def`: FastAPI la ejecuta en el threadpool y abrir el PDF, el SHA-256, la escritura y la BD no bloquean el
     event loop."""
     st = get_settings()
-    data = file.file.read(st.max_upload_mb * 1024 * 1024 + 1)
-    return _create_job_from_bytes(db, data, file.filename or "libro.pdf", rights_confirmed, source_lang, target_lang,
-                                  mode, ocr_lang, correct_ocr, p)
+    _check_job_options(rights_confirmed, source_lang, target_lang, mode, p)  # antes de leer el archivo, como siempre
+    limit = st.max_upload_mb * 1024 * 1024
+    with _incoming_file() as tmp:
+        h, size = hashlib.sha256(), 0
+        with tmp.open("wb") as out:
+            while chunk := file.file.read(CHUNK):
+                size += len(chunk)
+                if size > limit:  # se deja de leer
+                    raise HTTPException(413, f"El archivo supera el límite de {st.max_upload_mb} MB.")
+                h.update(chunk)
+                out.write(chunk)
+        return _create_job_from_file(db, tmp, h.hexdigest(), size, file.filename or "libro.pdf", rights_confirmed,
+                                     source_lang, target_lang, mode, ocr_lang, correct_ocr, p)
 
 
 # ---- subida directa del navegador a S3 con URL prefirmada (progreso real de bytes)
@@ -222,9 +269,12 @@ def create_job_from_upload(body: FromUploadIn, storage: StoragePort = Depends(ge
         raise HTTPException(400, "No encontramos el archivo subido. Vuelve a subirlo.")
     try:
         _check_book_size(meta.size)
-        data = storage_call(storage.download, body.key)
-        return _create_job_from_bytes(db, data, body.filename, body.rights_confirmed, body.source_lang,
-                                      body.target_lang, body.mode, body.ocr_lang, body.correct_ocr, p)
+        with _incoming_file() as tmp:
+            with tmp.open("wb") as out:
+                storage_call(storage.download_to, body.key, out)
+            sha, size = _hash_file(tmp)
+            return _create_job_from_file(db, tmp, sha, size, body.filename, body.rights_confirmed, body.source_lang,
+                                         body.target_lang, body.mode, body.ocr_lang, body.correct_ocr, p)
     finally:
         # el PDF queda en DATA_DIR; el objeto de S3 era solo un temporal
         try:
