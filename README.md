@@ -4,9 +4,15 @@ Traduce libros PDF del inglés al español conservando número de páginas, tama
 cajas de color, nombres propios, ISBN, URLs y números.
 
 ```
-frontend (Next.js :3000) → api (FastAPI :8000) → SQLite (data/app.db) ← worker (pipeline)
+frontend (Next.js :3000) → api (FastAPI :8000) → SQLite (data/app.db) ← worker + worker-fast (pipeline)
 pipeline: análisis → protección → traducción (DeepSeek) → reconstrucción → validación
 ```
+
+Hay dos procesos worker con carriles (`WORKER_LANE`): `worker` (`long`) toma las traducciones de libros completos y
+`worker-fast` (`short`) las tareas cortas (recomponer o corregir páginas y evaluaciones del Playground), así que una
+corrección ya no espera a que termine un libro. `WORKER_LANE` admite `all` (por defecto: un solo proceso hace todo),
+`long` y `short`; `WORKER_ID` identifica al proceso (fijo en el compose para recuperar sus trabajos al reiniciar).
+Sigue habiendo una sola traducción larga a la vez.
 
 ## Instalación con Docker (recomendado)
 
@@ -48,7 +54,8 @@ docker compose -f docker-compose.yml -f compose.dev.yml up -d --build
 - **api**: `uvicorn --reload` sobre `backend/app` montado (también `alembic/`, `tests/`, `scripts/`).
 - **worker**: usa el código montado pero no se recarga solo (reiniciarlo corta la traducción en curso). Tras editar
   el pipeline: `docker compose -f docker-compose.yml -f compose.dev.yml exec -T api python -m app.cli active-jobs` y,
-  sin trabajos activos, `docker compose -f docker-compose.yml -f compose.dev.yml restart worker`.
+  sin trabajos activos, `docker compose -f docker-compose.yml -f compose.dev.yml restart worker worker-fast`.
+- **worker-fast**: igual que `worker` (código montado, sin recarga automática).
 
 Volver a producción:
 
@@ -190,7 +197,7 @@ antiguas dejando las `BACKUP_KEEP` más recientes (7) y ejecuta la purga de dato
 arrancar, si falta la copia del día, la hace en ese momento (sirve en un equipo que no está encendido a esa hora).
 Lo que hace queda en `docker compose logs backup`.
 
-- **Copia consistente**: usa la API de backup de sqlite3, así que es válida aunque `api` y `worker` estén escribiendo
+- **Copia consistente**: usa la API de backup de sqlite3, así que es válida aunque `api`, `worker` y `worker-fast` estén escribiendo
   (WAL); cada copia es un solo archivo (`journal_mode=DELETE`) que pasa `PRAGMA integrity_check` antes de quedar con
   su nombre definitivo. Una segunda copia el mismo día reemplaza la de ese día.
 - **Forzar una copia ahora** (p. ej. antes de una migración):
@@ -200,11 +207,11 @@ Lo que hace queda en `docker compose logs backup`.
 - **Qué no cubre**: los PDF de `data/uploads` y `data/outputs` ni el volumen de SeaweedFS; y las copias están en el
   mismo disco. Para protegerte de un disco roto, copia `data/` (o al menos `data/backups/`) a otro disco.
 
-**Restaurar una copia** (reemplaza la BD: para `api`, `worker` y `backup`, que son los que la abren):
+**Restaurar una copia** (reemplaza la BD: para `api`, `worker`, `worker-fast` y `backup`, que son los que la abren):
 
 ```bash
 docker compose exec -T api python -m app.cli active-jobs   # debe decir «sin trabajos activos»
-docker compose stop backup worker api
+docker compose stop backup worker worker-fast api
 # aparta la BD actual con su -wal/-shm (no la borres hasta comprobar la restaurada)
 d=data/antes-de-restaurar-$(date +%Y%m%d-%H%M); mkdir "$d" && mv data/app.db data/app.db-wal data/app.db-shm "$d"/ 2>/dev/null
 cp data/backups/app-2026-11-18.db data/app.db
@@ -212,7 +219,7 @@ docker compose up -d
 curl -fsS localhost:8000/api/health                        # {"ok":true}
 ```
 
-Si había trabajos activos, espera a que terminen (o cancélalos) antes de parar `worker`. Para comprobar una copia sin
+Si había trabajos activos, espera a que terminen (o cancélalos) antes de parar `worker` y `worker-fast`. Para comprobar una copia sin
 tocar `data/app.db`, arráncala en un contenedor aparte con otra carpeta y otro puerto:
 
 ```bash

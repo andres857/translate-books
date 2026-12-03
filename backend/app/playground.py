@@ -11,10 +11,11 @@ import statistics
 import time
 from collections import Counter
 from dataclasses import replace
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pymupdf
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import DateTime, bindparam, delete, func, select, text, update
 
 from app import runtime_settings
 from app.config import get_settings
@@ -814,11 +815,13 @@ def resume(run_id: int) -> None:
         s.commit()
 
 
-def claim_run() -> int | None:
+def claim_run(worker_id: str | None = None) -> int | None:
+    """Toma la siguiente evaluación en cola (un solo UPDATE atómico) y la deja a nombre del worker, con latido."""
     with SessionLocal() as s:
         row = s.execute(text(
-            "UPDATE playground_runs SET status='running' WHERE id = ("
+            "UPDATE playground_runs SET status='running', worker_id=:wid, heartbeat_at=:now WHERE id = ("
             "SELECT id FROM playground_runs WHERE status='queued' ORDER BY id LIMIT 1) AND status='queued' RETURNING id"
-        )).first()
+        ).bindparams(bindparam("now", type_=DateTime(timezone=True))),
+            {"wid": worker_id, "now": datetime.now(timezone.utc)}).first()
         s.commit()
         return row[0] if row else None

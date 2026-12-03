@@ -78,6 +78,9 @@ class Job(Base):
     report_path: Mapped[str | None] = mapped_column(String(1024))
     # quién subió el libro; NULL = trabajos anteriores al login (solo los ve el admin)
     owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    # worker que lo tiene en curso y su último latido (solo significativos mientras status = running)
+    worker_id: Mapped[str | None] = mapped_column(Text)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -209,6 +212,8 @@ class PlaygroundRun(Base):
     state: Mapped[dict | None] = mapped_column(JSON)
     votes: Mapped[dict | None] = mapped_column(JSON)  # {"41": "A" | "tie"}: la mejor variante de cada página
     error: Mapped[str | None] = mapped_column(Text)
+    worker_id: Mapped[str | None] = mapped_column(Text)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 

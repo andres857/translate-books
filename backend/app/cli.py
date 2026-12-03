@@ -185,7 +185,7 @@ def cmd_active_jobs(_args) -> None:
 
     with SessionLocal() as db:
         rows = db.scalars(select(Job).where(Job.status.in_(("queued", "running", "paused")))).all()
-        print("\n".join(f"{j.id} {j.status} {j.stage}" for j in rows) or "sin trabajos activos")
+        print("\n".join(f"{j.id} {j.status} {j.stage} {j.worker_id or '-'}" for j in rows) or "sin trabajos activos")
 
 
 def cmd_purge(args) -> None:

@@ -1,6 +1,6 @@
 ---
 name: deploy
-description: Reconstruye y reinicia los contenedores Docker de traductor_libros (frontend en localhost:3100, api en :8000, worker) para que los cambios de código se vean en la app. Úsala siempre después de cambiar código del frontend o backend, antes de decir al usuario que mire la página, y cuando pida "deploy", "recompila", "reconstruye" o "no veo los cambios".
+description: Reconstruye y reinicia los contenedores Docker de traductor_libros (frontend en localhost:3100, api en :8000, worker, worker-fast) para que los cambios de código se vean en la app. Úsala siempre después de cambiar código del frontend o backend, antes de decir al usuario que mire la página, y cuando pida "deploy", "recompila", "reconstruye" o "no veo los cambios".
 ---
 
 # Deploy local de traductor_libros
@@ -12,6 +12,7 @@ Servicios (`docker-compose.yml`, puertos en `.env`):
 - `frontend`: Next.js, `WEB_PORT=3100` → contenedor `traductor_libros-frontend-1`.
 - `api`: FastAPI, `API_PORT=8000`; aplica `alembic upgrade head` al arrancar. Construye la imagen `traductor-backend`.
 - `worker`: usa la misma imagen `traductor-backend`; ejecuta los trabajos de traducción.
+- `worker-fast`: misma imagen y código; segundo proceso para tareas cortas (recomponer, Playground).
 
 Ejecuta todo desde la raíz del repo (`traductor_libros/`).
 
@@ -43,21 +44,21 @@ Si algo falla, corrige antes de desplegar.
 | Cambió | Comando |
 |---|---|
 | Solo `frontend/` | `docker compose up -d --build --no-deps frontend` |
-| `backend/` (código, migraciones, Dockerfile) | ver paso 3, luego `docker compose up -d --build --no-deps api worker backup` (`backup` usa la misma imagen: copia + purga diarias) |
+| `backend/` (código, migraciones, Dockerfile) | ver paso 3, luego `docker compose up -d --build --no-deps api worker worker-fast backup` (`backup` usa la misma imagen: copia + purga diarias) |
 | Ambos o `docker-compose.yml` | paso 3, luego `docker compose up -d --build` |
 
 Usa `timeout` largo (hasta 600000 ms): el build de Next tarda.
 
 ## 3. Antes de reiniciar el backend: no cortar trabajos en curso
 
-Reiniciar `worker` interrumpe una traducción en marcha. Comprueba primero:
+Reiniciar `worker` o `worker-fast` interrumpe una traducción en marcha. Comprueba primero:
 
 ```bash
 # la API exige sesión: se consulta la BD desde el contenedor
 docker compose exec -T api python -m app.cli active-jobs
 ```
 
-Si hay trabajos activos, no reinicies `worker` sin preguntar al usuario (el frontend sí se puede reconstruir).
+Si hay trabajos activos, no reinicies `worker` ni `worker-fast` sin preguntar al usuario (el frontend sí se puede reconstruir).
 
 ## 4. Comprobar que el cambio se sirve
 

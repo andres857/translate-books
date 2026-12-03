@@ -5,10 +5,13 @@ python -m app.worker
 from __future__ import annotations
 
 import logging
+import socket
+import threading
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from sqlalchemy import select, text, update
+from sqlalchemy import DateTime, bindparam, select, text, update
 
 from app import playground, runtime_settings
 from app.config import get_settings
@@ -70,14 +73,80 @@ def friendly_error(e: Exception) -> str:
     return "Ocurrió un error inesperado al procesar el libro. Puedes intentar reanudar el proceso."
 
 
-def claim_job() -> int | None:
+LANES = ("all", "long", "short")
+HEARTBEAT_INTERVAL_S = 15.0  # cada cuánto marca el worker que sigue vivo
+STALE_AFTER_S = 300.0  # sin latido durante tanto tiempo, otro worker puede retomar el trabajo (aguanta suspensiones)
+RECOVER_EVERY_S = 60.0
+RETRY_WAIT_S = 5.0  # espera tras un fallo puntual del bucle (p. ej. `database is locked`)
+# misma condición que `process` (options.get("recompose") con páginas): lista no vacía
+_IS_RECOMPOSE = "COALESCE(json_array_length(options, '$.recompose'), 0) > 0"
+_TS = DateTime(timezone=True)
+
+
+def validate_lane(lane: str | None) -> str:
+    """Carril del worker: all (todo), long (libros) o short (recomposiciones y Playground). Valor inválido ⇒ error."""
+    value = (lane or "all").strip().lower()
+    if value not in LANES:
+        raise ValueError(f"WORKER_LANE inválido: {lane!r}. Valores posibles: {', '.join(LANES)}.")
+    return value
+
+
+def worker_identity() -> str:
+    return get_settings().worker_id.strip() or socket.gethostname()
+
+
+def _lane_sql(lane: str | None) -> str:
+    lane = validate_lane(lane)
+    return {"all": "", "short": f" AND {_IS_RECOMPOSE}", "long": f" AND NOT ({_IS_RECOMPOSE})"}[lane]
+
+
+def claim_job(worker_id: str | None = None, lane: str | None = None) -> int | None:
+    """Toma el siguiente trabajo en cola de su carril con un único UPDATE atómico que lo deja a nombre del worker."""
+    sql = text(
+        "UPDATE jobs SET status='running', error=NULL, worker_id=:wid, heartbeat_at=:now WHERE id = ("
+        f"SELECT id FROM jobs WHERE status='queued'{_lane_sql(lane)} ORDER BY id LIMIT 1) AND status='queued' "
+        "RETURNING id").bindparams(bindparam("now", type_=_TS))
     with SessionLocal() as s:
-        row = s.execute(text(
-            "UPDATE jobs SET status='running', error=NULL WHERE id = ("
-            "SELECT id FROM jobs WHERE status='queued' ORDER BY id LIMIT 1) AND status='queued' RETURNING id"
-        )).first()
+        row = s.execute(sql, {"wid": worker_id, "now": datetime.now(timezone.utc)}).first()
         s.commit()
         return row[0] if row else None
+
+
+class Heartbeat:
+    """Latido del trabajo en curso: hilo demonio con sesión propia que marca `heartbeat_at` cada `interval` s
+    mientras dure el `with`. Un fallo se registra y no afecta al trabajo."""
+
+    def __init__(self, table: str, row_id: int, worker_id: str | None, interval: float | None = None):
+        self.table, self.row_id, self.worker_id = table, row_id, worker_id
+        self.interval = HEARTBEAT_INTERVAL_S if interval is None else interval
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def beat(self) -> None:
+        sql = text(f"UPDATE {self.table} SET heartbeat_at=:now WHERE id=:id AND worker_id=:wid AND status='running'"
+                   ).bindparams(bindparam("now", type_=_TS))
+        with SessionLocal() as s:
+            s.execute(sql, {"now": datetime.now(timezone.utc), "id": self.row_id, "wid": self.worker_id})
+            s.commit()
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.interval):
+            try:
+                self.beat()
+            except Exception:
+                log.exception("No se pudo registrar el latido de %s %s", self.table, self.row_id)
+
+    def __enter__(self) -> Heartbeat:
+        if self.worker_id is not None:
+            self._thread = threading.Thread(target=self._run, name=f"heartbeat-{self.table}-{self.row_id}",
+                                            daemon=True)
+            self._thread.start()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=5)
 
 
 def close_job(s, job_id: int, **values) -> bool:
@@ -315,30 +384,83 @@ def process_digitize(s, job: Job, rs, options: dict, progress, should_stop) -> N
         log.exception("No se pudo generar el EPUB del trabajo %s", job.id)
 
 
-def recover_orphans() -> None:
-    """Trabajos que quedaron 'running' tras un reinicio vuelven a la cola (la caché evita repetir costos)."""
+def recover_orphans(worker_id: str | None = None, stale_after_s: float = STALE_AFTER_S,
+                    include_own: bool = False) -> None:
+    """Trabajos que quedaron 'running' vuelven a la cola (la caché evita repetir costos); al devolverlos se
+    limpian dueño y latido. Sin worker_id devuelve todo lo 'running' (un solo worker). Con worker_id solo
+    devuelve lo caducado (latido más viejo que el umbral; con latido nulo, si `updated_at` también lo es) y,
+    con include_own (arranque), lo propio."""
+    now = datetime.now(timezone.utc)
+    where = "status='running'"
+    params: dict = {}
+    if worker_id is not None:
+        clauses = ["(heartbeat_at IS NOT NULL AND heartbeat_at < :cutoff)",
+                   "(heartbeat_at IS NULL AND (updated_at IS NULL OR updated_at < :cutoff))"]
+        params["cutoff"] = now - timedelta(seconds=stale_after_s)
+        if include_own:
+            clauses.append("worker_id = :wid")
+            params["wid"] = worker_id
+        where += " AND (" + " OR ".join(clauses) + ")"
     with SessionLocal() as s:
-        s.execute(text("UPDATE jobs SET status='queued' WHERE status='running'"))
-        s.execute(text("UPDATE playground_runs SET status='queued' WHERE status='running'"))
+        for table in ("jobs", "playground_runs"):
+            sql = text(f"UPDATE {table} SET status='queued', worker_id=NULL, heartbeat_at=NULL WHERE {where}")
+            if "cutoff" in params:
+                sql = sql.bindparams(bindparam("cutoff", type_=_TS))
+            n = s.execute(sql, params).rowcount
+            if n:
+                log.info("Recuperados %s elemento(s) de %s que estaban en curso", n, table)
         s.commit()
+
+
+def step(lane: str | None, worker_id: str | None) -> bool:
+    """Un paso del bucle: toma y ejecuta un trabajo de su carril (los libros van antes que el Playground, que
+    solo se atiende en los carriles all y short). Devuelve False si no había nada que hacer."""
+    lane = validate_lane(lane)
+    job_id = claim_job(worker_id, lane)
+    if job_id is not None:
+        log.info("Procesando trabajo %s", job_id)
+        with Heartbeat("jobs", job_id, worker_id):
+            process(job_id)
+        return True
+    if lane == "long":
+        return False
+    run_id = playground.claim_run(worker_id)
+    if run_id is None:
+        return False
+    log.info("Playground: evaluación %s", run_id)
+    with Heartbeat("playground_runs", run_id, worker_id):
+        playground.execute(run_id)
+    return True
+
+
+def safe_step(lane: str | None, worker_id: str | None) -> bool:
+    """`step` que no tumba el bucle: un fallo puntual (p. ej. `database is locked`) se registra y se espera un
+    poco. Devuelve False si no hubo trabajo o si falló."""
+    try:
+        return step(lane, worker_id)
+    except Exception:
+        log.exception("Falló un paso del worker; se reintenta en %s s", RETRY_WAIT_S)
+        time.sleep(RETRY_WAIT_S)
+        return False
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    recover_orphans()
-    log.info("Worker iniciado, esperando trabajos...")
+    lane = validate_lane(get_settings().worker_lane)  # error claro al arrancar si el carril no existe
+    worker_id = worker_identity()
+    recover_orphans(worker_id, include_own=True)  # lo que dejó este mismo worker al caer + lo caducado
+    log.info("Worker %s iniciado (carril %s), esperando trabajos...", worker_id, lane)
+    last_recover = time.monotonic()
     while True:
-        job_id = claim_job()
-        if job_id is None:
-            run_id = playground.claim_run()  # el playground nunca adelanta a un libro en cola
-            if run_id is not None:
-                log.info("Playground: evaluación %s", run_id)
-                playground.execute(run_id)
-                continue
+        if time.monotonic() - last_recover >= RECOVER_EVERY_S:
+            last_recover = time.monotonic()
+            try:
+                recover_orphans(worker_id)  # solo lo caducado: lo de otro worker vivo no se toca
+            except Exception:
+                log.exception("No se pudo recuperar trabajos caducados")
+                time.sleep(RETRY_WAIT_S)
+        if not safe_step(lane, worker_id):
             time.sleep(2)
-            continue
-        log.info("Procesando trabajo %s", job_id)
-        process(job_id)
 
 
 if __name__ == "__main__":

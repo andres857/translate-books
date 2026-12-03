@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     backup_keep: int = 7
     backup_hour: int = 3
 
+    # worker: carril (all | long | short; se valida al arrancar el worker, no al importar la API) e identidad
+    # estable (vacía = nombre del host)
+    worker_lane: str = "all"
+    worker_id: str = ""
+
     max_upload_mb: int = 200
     translation_concurrency: int = 10
     translation_batch_chars: int = 3000
