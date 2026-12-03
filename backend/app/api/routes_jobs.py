@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import threading
 import weakref
 from pathlib import Path
 from typing import Literal
 
 import pymupdf
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -343,18 +344,35 @@ def report(job_id: int, db: Session = Depends(get_db), p: Principal = Depends(re
     return FileResponse(job.report_path, media_type="application/json", filename=Path(job.report_path).name)
 
 
+def _preview_etag(path: str, number: int, dpi: int, version: str) -> str:
+    """ETag fuerte de la vista previa, solo con `os.stat` (sin abrir el PDF)."""
+    st = os.stat(path)
+    raw = f"{path}|{st.st_mtime_ns}|{st.st_size}|{number}|{dpi}|{version}"
+    return '"' + hashlib.sha256(raw.encode()).hexdigest()[:32] + '"'
+
+
 @router.get("/{job_id}/pages/{number}/preview")
 def preview(job_id: int, number: int, version: Literal["original", "translated"] = "translated", dpi: int = 80,
+            if_none_match: str | None = Header(None),
             db: Session = Depends(get_db), p: Principal = Depends(require_user)):
-    job = get_visible_job(db, job_id, p)
+    job = get_visible_job(db, job_id, p)  # siempre antes de mirar If-None-Match
     path = job.document.path if version == "original" else job.output_path
     if not path or not Path(path).exists():
         raise HTTPException(409, "La vista previa todavía no está disponible.")
+    dpi = max(30, min(dpi, 200))
+    try:
+        etag = _preview_etag(path, number, dpi, version)
+    except OSError:
+        raise HTTPException(409, "La vista previa todavía no está disponible.") from None
+    headers = {"ETag": etag,
+               "Cache-Control": "private, no-cache" if version == "translated" else "private, max-age=86400"}
+    if if_none_match and etag in (t.strip() for t in if_none_match.split(",")):
+        return Response(status_code=304, headers=headers)
     with pymupdf.open(path) as pdf:
         if not 1 <= number <= len(pdf):
             raise HTTPException(404, "Esa página no existe.")
-        png = pdf[number - 1].get_pixmap(dpi=max(30, min(dpi, 200))).tobytes("png")
-    return Response(png, media_type="image/png")
+        png = pdf[number - 1].get_pixmap(dpi=dpi).tobytes("png")
+    return Response(png, media_type="image/png", headers=headers)
 
 
 @router.get("/{job_id}/pages", response_model=list[PageRead])
