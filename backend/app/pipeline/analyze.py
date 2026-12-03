@@ -711,10 +711,14 @@ def extract_segments(page: pymupdf.Page, info: PageInfo) -> list[Segment]:
     return segments
 
 
-def analyze(doc: pymupdf.Document) -> list[PageInfo]:
+def analyze(doc: pymupdf.Document, only_pages: set[int] | None = None) -> list[PageInfo]:
+    """Un PageInfo por página, en orden. Con only_pages, las demás páginas solo se clasifican (sin bloques)."""
     pages: list[PageInfo] = []
     for i, page in enumerate(doc):
         info = classify_page(page, i + 1)
+        if only_pages and info.number not in only_pages:
+            pages.append(info)
+            continue
         if info.kind in ("digital", "mixed"):
             info.segments = extract_segments(page, info)
             ensure_unique_keys(info)

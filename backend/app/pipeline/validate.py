@@ -92,7 +92,8 @@ def _graphics_differ(pa: pymupdf.Page, pb: pymupdf.Page, r: pymupdf.Rect) -> boo
     return hist[255] / total > 0.03
 
 
-def validate(original: Path, translated: Path, pages: list[PageInfo], visual: bool = True) -> dict:
+def validate(original: Path, translated: Path, pages: list[PageInfo], visual: bool = True,
+             only_pages: set[int] | None = None) -> dict:
     checks: dict[str, bool] = {}
     warnings: list[str] = []
     errors: list[str] = []
@@ -119,6 +120,8 @@ def validate(original: Path, translated: Path, pages: list[PageInfo], visual: bo
         i = info.number - 1
         if i >= len(b):
             break
+        if only_pages and info.number not in only_pages:
+            continue
         pa, pb = a[i], b[i]
         if (round(pa.rect.width, 1), round(pa.rect.height, 1), pa.rotation) != \
                 (round(pb.rect.width, 1), round(pb.rect.height, 1), pb.rotation):

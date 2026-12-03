@@ -117,7 +117,7 @@ def spanish_filename(title_es: str, fallback: str) -> str:
 def _analyze_and_ocr(doc: pymupdf.Document, opts: PipelineOptions, tick, report_extra: dict) -> list[PageInfo]:
     """Análisis del PDF y OCR del texto dentro de imágenes (solo donde hace falta). No llama a ningún modelo."""
     tick("analyze", 0, len(doc))
-    pages = analyze(doc)
+    pages = analyze(doc, opts.only_pages or None)
     tick("analyze", len(doc), len(doc))
 
     # ---------------------------------------------------------------- OCR (solo donde hace falta)
@@ -312,7 +312,8 @@ def run_pipeline(
 
     # ---------------------------------------------------------------- validación
     tick("validate", 0, 1)
-    report = validate(Path(input_pdf), out_pdf, pages, visual=opts.visual_check)
+    report = validate(Path(input_pdf), out_pdf, pages, visual=opts.visual_check,
+                      only_pages=opts.only_pages or None)
     report.update({
         "archivo_original": Path(input_pdf).name,
         "archivo_traducido": out_pdf.name,
