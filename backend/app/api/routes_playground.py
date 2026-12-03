@@ -14,6 +14,7 @@ from app import playground as pg
 from app.db.models import Job, Page, PlaygroundAttempt, PlaygroundRun, PromptDraft, Segment
 from app.db.session import get_db
 from app.jobs_service import delete_job_and_files, ensure_not_busy
+from app.pdf_lock import pdf_access
 from app.pipeline.translate import PROMPTS, TAG_RE
 
 router = APIRouter(prefix="/api/admin", tags=["playground"])
@@ -119,7 +120,9 @@ def _job_done(db: Session, job_id: int) -> Job:
 @router.get("/playground/books/{job_id}/chapters")
 def chapters(job_id: int, db: Session = Depends(get_db)):
     """Capítulos del índice del PDF (marcadores) como rangos de páginas. Sin índice, se detectan por los títulos."""
-    return pg.book_chapters(db, _job_done(db, job_id))
+    job = _job_done(db, job_id)
+    with pdf_access():  # book_chapters abre el PDF (playground.py lo comparte con el worker: el cerrojo va aquí)
+        return pg.book_chapters(db, job)
 
 
 @router.get("/playground/books/{job_id}/pages")
@@ -328,7 +331,7 @@ def run_page_image(run_id: int, number: int, col: str = "orig", dpi: int = 110, 
 
 def _png(path: str, index: int, dpi: int) -> Response:
     """Renderiza la página `index` (desde 1) de un PDF como PNG."""
-    with pymupdf.open(path) as pdf:
+    with pdf_access(), pymupdf.open(path) as pdf:
         if not 1 <= index <= len(pdf):
             raise HTTPException(404, "Esa página no existe.")
         png = pdf[index - 1].get_pixmap(dpi=max(30, min(dpi, 200))).tobytes("png")

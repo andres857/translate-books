@@ -18,6 +18,7 @@ from app.api.routes_jobs import job_status
 from app.db.models import Job, Page, Segment
 from app.db.session import get_db
 from app.jobs_service import get_visible_job
+from app.pdf_lock import pdf_access
 from app.pipeline.translate import check_translation, plain, sanitize_html
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -45,7 +46,7 @@ def _segment(s: Segment) -> dict:
 def _pdf_author(path: str, mtime_ns: int) -> str | None:
     """Autor de los metadatos del PDF, memorizado por (ruta, mtime_ns): el resumen no reabre el PDF en cada llamada."""
     try:
-        with pymupdf.open(Path(path)) as pdf:
+        with pdf_access(), pymupdf.open(Path(path)) as pdf:
             return (pdf.metadata or {}).get("author") or None
     except Exception:  # noqa: BLE001
         return None
@@ -128,7 +129,9 @@ def page_segments(job_id: int, number: int, db: Session = Depends(get_db)):
 def chapters(job_id: int, db: Session = Depends(get_db)):
     """Índice del libro (capítulos y secciones) con el título traducido de cada uno cuando se encuentra."""
     job = get_visible_job(db, job_id, None)  # router solo admin
-    return pg.translate_titles(db, job, pg.book_chapters(db, job))
+    with pdf_access():  # book_chapters abre el PDF (playground.py lo comparte con el worker: el cerrojo va aquí)
+        chapters = pg.book_chapters(db, job)
+    return pg.translate_titles(db, job, chapters)
 
 
 class SegmentEdit(BaseModel):

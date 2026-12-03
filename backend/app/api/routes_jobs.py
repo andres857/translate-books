@@ -23,6 +23,7 @@ from app.config import get_settings
 from app.db.models import Document, Job, Page
 from app.db.session import get_db
 from app.jobs_service import delete_job_and_files, ensure_not_busy, get_visible_job
+from app.pdf_lock import pdf_access
 from app.pipeline.azw3 import Azw3Unavailable, azw3_path_for, build_azw3, ebook_convert_available
 from app.pipeline.digitize import ocrmypdf_available
 from app.pipeline.epub import build_epub_for_job, epub_path_for
@@ -156,7 +157,7 @@ def _create_job_from_file(db: Session, tmp: Path, sha: str, size: int, filename:
     if head != b"%PDF":
         raise HTTPException(400, "El archivo no es un PDF válido.")
     try:
-        with pymupdf.open(str(tmp), filetype="pdf") as pdf:
+        with pdf_access(), pymupdf.open(str(tmp), filetype="pdf") as pdf:
             encrypted, page_count = pdf.is_encrypted or pdf.needs_pass, len(pdf)
     except Exception:  # noqa: BLE001  cualquier fallo de PyMuPDF al abrir significa PDF dañado
         raise HTTPException(400, "No pudimos abrir el PDF. Puede estar dañado.") from None
@@ -362,7 +363,8 @@ def _epub_for(db: Session, job: Job) -> Path:
     with _build_lock("epub", job.id):
         if not path.exists() or path.stat().st_mtime < Path(job.output_path).stat().st_mtime:
             try:
-                build_epub_for_job(db, job)
+                with pdf_access():  # orden fijo: _build_lock → pdf_access
+                    build_epub_for_job(db, job)
             except Exception as e:
                 raise HTTPException(500, "No se pudo generar el EPUB de este libro.") from e
     return path
@@ -418,7 +420,7 @@ def preview(job_id: int, number: int, version: Literal["original", "translated"]
                "Cache-Control": "private, no-cache" if version == "translated" else "private, max-age=86400"}
     if if_none_match and etag in (t.strip() for t in if_none_match.split(",")):
         return Response(status_code=304, headers=headers)
-    with pymupdf.open(path) as pdf:
+    with pdf_access(), pymupdf.open(path) as pdf:
         if not 1 <= number <= len(pdf):
             raise HTTPException(404, "Esa página no existe.")
         png = pdf[number - 1].get_pixmap(dpi=dpi).tobytes("png")
