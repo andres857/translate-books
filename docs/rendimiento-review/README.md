@@ -131,8 +131,9 @@ Cómo leerlo:
 
 - **No procede:** ninguna. Los tres spikes (02, 06 y 09) concluyeron «aplicar», con su tabla de evidencia en
   `docs/flujo/rendimiento-NN-*/plan.md`.
-- **Bloqueado:** ninguna ficha. Único elemento bloqueado dentro de una ficha resuelta: las pruebas con marcador `s3`
-  de la 10 (ver «Sin medir o sin ejecutar»); su casilla admite expresamente «`BLOCKED` declarado».
+- **Bloqueado:** ninguna. Las pruebas `s3` de la 10, que el contenedor de pruebas no puede ejecutar (sin red), se
+  ejecutaron contra un SeaweedFS desechable y aislado: `4 passed, 1 skipped`, y `download_to` verificado con un
+  objeto de 30 MB (SHA-256 idéntico). No se tocó el bucket real.
 
 ### Decisiones que se apartan de la ficha (detalle en `docs/flujo/rendimiento-NN-*/revision.md`)
 
@@ -145,9 +146,7 @@ Cómo leerlo:
 ### Sin medir o sin ejecutar
 
 - 09: la espera de una vista previa durante un EPUB **largo** (varios segundos) no se midió; con un EPUB de 0,15 s no se aprecia.
-- 10: pruebas con marcador `s3`: `BLOCKED` a propósito. El contenedor de pruebas no tiene red, y ejecutarlas contra el
-  SeaweedFS local reescribiría la configuración CORS del bucket real (`ensure_bucket`), lo que podría afectar a las
-  subidas desde el navegador. `download_to` del adaptador S3 queda cubierto solo por revisión de código y auditoría.
+- 10: la prueba `s3` de la caché del CDN (Nginx) se salta: no afecta a la ficha.
 - Prueba inestable preexistente: `test_admin.py::test_delete_job_queries_do_not_grow_with_glossary_or_attempts`
   (falló una vez en la ficha 01 y pasa al repetir; no falló en las corridas finales).
 

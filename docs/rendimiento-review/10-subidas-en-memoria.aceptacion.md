@@ -33,7 +33,7 @@ Ficha: [10-subidas-en-memoria.md](10-subidas-en-memoria.md). Marca cada casilla 
 
 - [x] Backend: ruff limpio y pytest (`not slow and not s3`) en verde; pruebas `s3`: ejecutadas o `BLOCKED` declarado.
   - Verificado (corrida final, HEAD `8430f63`): ruff «All checks passed!» y pytest `306 passed, 1 skipped, 5 deselected`, exit 0 (`.claude/runs/final/backend-test.log`).
-  - BLOCKED: sin almacenamiento S3 en `backend-test` (el contenedor de pruebas no tiene red ni almacenamiento); las pruebas `s3` (`test_s3_adapter.py`, 5 deselected) siguen sin ejecutarse.
+  - Verificado (s3): el contenedor `backend-test` no tiene red, así que las pruebas `s3` se ejecutaron contra un SeaweedFS 4.53 desechable y aislado (red interna de Docker y credenciales de prueba propias; sin tocar el bucket real ni `.env`): `pytest -m s3` → `4 passed, 1 skipped` (la saltada es la de la caché del CDN de Nginx, ajena a esta ficha). Además `S3StorageAdapter.download_to` descargó en streaming un objeto de 30 MB con SHA-256 idéntico al subido.
 - [x] Datos intactos: `data/uploads` conserva los libros existentes.
   - Verificado: tras el despliegue, las 4 rutas distintas de `documents.path` existen en `data/uploads` (4 `original.pdf`, ningún archivo borrado, ningún `.incoming-*`; todavía no hay `analysis-*.json.gz` porque no se ha procesado ningún libro nuevo).
 - [x] Desplegado con la skill `deploy`; stack sano.
