@@ -127,6 +127,13 @@ Cómo leerlo:
   pagar los lotes encolados), 04 (reanudar no repite nombres ni glosario y la caché acierta), 08 (vistas previas
   repetidas → 304), 11 (el admin sondea el estado ligero), 12 (una corrección o una evaluación ya no espera al libro largo).
 
+### Fichas «no procede» o «bloqueado»
+
+- **No procede:** ninguna. Los tres spikes (02, 06 y 09) concluyeron «aplicar», con su tabla de evidencia en
+  `docs/flujo/rendimiento-NN-*/plan.md`.
+- **Bloqueado:** ninguna ficha. Único elemento bloqueado dentro de una ficha resuelta: las pruebas con marcador `s3`
+  de la 10 (ver «Sin medir o sin ejecutar»); su casilla admite expresamente «`BLOCKED` declarado».
+
 ### Decisiones que se apartan de la ficha (detalle en `docs/flujo/rendimiento-NN-*/revision.md`)
 
 - 02: `synchronous` se queda en FULL (pasarlo a NORMAL solo ahorraba 0,15 s).
