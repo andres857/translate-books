@@ -211,8 +211,15 @@ def run_pipeline(
     progress: ProgressFn | None = None,
     should_stop: Callable[[], bool] | None = None,
     overrides: dict[str, str] | None = None,
+    known_names: dict[str, str] | None = None,
+    on_names: Callable[[dict[str, str]], None] | None = None,
+    on_glossary: Callable[[str, list[GlossaryProposal]], None] | None = None,
 ) -> PipelineResult:
-    """overrides: clave de segmento -> traducción corregida a mano (se impone tal cual, sin acortarla)."""
+    """overrides: clave de segmento -> traducción corregida a mano (se impone tal cual, sin acortarla).
+
+    Reanudación: known_names (término -> "NAME"|"BRAND") evita volver a detectar los nombres propios; on_names y
+    on_glossary se invocan en cuanto se obtienen nombres / glosario (antes de traducir) para que el llamador los
+    guarde. Sus excepciones se propagan."""
     opts = options or PipelineOptions()
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -243,10 +250,17 @@ def run_pipeline(
     tick("protect", 0, 1)
     protector = Protector(protected_terms or {})
     if opts.detect_names:
-        credit_texts = [" / ".join(s.text for s in p.segments) for p in pages
-                        if p.segments and (p.number <= 4 or CREDITS_RE.search(" ".join(s.text for s in p.segments)))]
-        for n in collect_proper_names(credit_texts[:12], translator):
-            protector.add(n["text"], "BRAND" if str(n.get("type", "")).upper() == "BRAND" else "NAME")
+        if known_names is not None:  # reanudación: los mismos nombres que la primera pasada
+            for term, category in known_names.items():
+                protector.add(term, category)
+        else:
+            before = dict(protector.terms)
+            credit_texts = [" / ".join(s.text for s in p.segments) for p in pages
+                            if p.segments and (p.number <= 4 or CREDITS_RE.search(" ".join(s.text for s in p.segments)))]
+            for n in collect_proper_names(credit_texts[:12], translator):
+                protector.add(n["text"], "BRAND" if str(n.get("type", "")).upper() == "BRAND" else "NAME")
+            if on_names:  # solo lo añadido ahora, en el orden en que entró al protector
+                on_names({t: c for t, c in protector.terms.items() if t not in before})
     report_extra["terminos_protegidos"] = sorted(protector.terms)
     # con su categoría: recomponer una página debe proteger igual para reutilizar la caché
     report_extra["terminos_protegidos_categorias"] = dict(sorted(protector.terms.items()))
@@ -263,6 +277,8 @@ def run_pipeline(
         domain, glossary_auto = discover_book_glossary(
             segments, protector, translator, title, opts.concurrency, lambda d, t: tick("glossary", d, t))
         domain = domain or opts.domain
+        if on_glossary:
+            on_glossary(domain, glossary_auto)
         glossary = merge_glossary(glossary, glossary_auto)
         report_extra["glosario_descubierto"] = len(glossary_auto)
     if domain:

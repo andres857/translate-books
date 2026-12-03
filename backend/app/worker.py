@@ -163,7 +163,9 @@ def process(job_id: int) -> None:
                                batch_items=st.translation_batch_max_segments, fonts_dirs=st.fonts_dirs,
                                detect_names=rs.provider != "fake",
                                # el glosario se descubre una vez por libro; después se revisa en Términos
-                               discover_glossary=rs.provider != "fake" and not has_auto, domain=doc.domain or "")
+                               discover_glossary=(rs.provider != "fake" and not has_auto
+                                                  and not options.get("glossary_discovered")),
+                               domain=doc.domain or "")
         if prepare:  # no traduce: el modelo solo se usa (si hay llave) para generar el glosario del libro
             process_prepare(s, job, rs, terms, opts, progress, should_stop)
             return
@@ -173,16 +175,28 @@ def process(job_id: int) -> None:
             return
         log.info("Trabajo %s: modo de traducción %s (%s)", job_id, rs.provider, translator.model)
         out_dir = st.outputs_dir / f"job_{job.id}"
+        # nombres y glosario se guardan en cuanto se obtienen: al reanudar se reutilizan (y la caché acierta)
+        known = options.get("detected_names")
+        known_names = known if isinstance(known, dict) else None
+
+        def on_names(names: dict[str, str]) -> None:
+            job.options = {**(job.options or {}), "detected_names": names}
+            s.commit()
+
+        def on_glossary(domain: str, proposals) -> None:
+            save_auto(s, doc, domain, proposals)
+            job.options = {**(job.options or {}), "glossary_discovered": True}
+            s.commit()
+
         with SessionLocal() as cache_s:
             cache = SqlCache(cache_s)
             try:
                 result = run_pipeline(Path(doc.path), out_dir, translator, cache, terms, glossary,
-                                      opts, progress, should_stop)
+                                      opts, progress, should_stop, known_names=known_names,
+                                      on_names=on_names, on_glossary=on_glossary)
             finally:
                 _flush_cache(cache)
         save_results(s, job, result.pages)
-        if opts.discover_glossary:  # solo si se descubrió en esta pasada (si no, se borraría el revisado)
-            save_auto(s, doc, result.domain, result.glossary_auto)
         doc.title, doc.title_es = result.title, result.title_es
         job.output_path, job.report_path = str(result.output_pdf), str(result.report_path)
         if not close_job(s, job.id, status="done", stage="done", progress=100.0):
