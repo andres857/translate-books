@@ -14,15 +14,15 @@ Ficha: [03-recomponer-reprocesa-libro.md](03-recomponer-reprocesa-libro.md). Mar
   `fit_scale`, `issues`, `action`), `needs_review`/`review_reasons` y el texto extraído de esa página del PDF son
   iguales a los que produce el pipeline completo con las mismas correcciones.
   - Verificado: `test_only_pages.py::test_only_pages_equivalent_to_full_processing` (compara contra el camino antiguo simulado: `analyze` y `validate` completos).
-- [ ] Prueba nueva: las páginas no recompuestas del PDF de salida conservan su contenido (mismo texto y mismo
+- [x] Prueba nueva: las páginas no recompuestas del PDF de salida conservan su contenido (mismo texto y mismo
   render a baja resolución) y el índice (TOC) se conserva.
-  - Pendiente: `test_only_pages.py::test_recompose_page_leaves_other_pages_and_toc` verifica texto idéntico de las demás páginas y el TOC, pero no compara el render a baja resolución; falta esa parte.
-- [ ] Prueba nueva: recomponer 3 páginas ejecuta `run_pipeline` 1 vez (no 3), deja las 3 sustituidas, actualiza
+  - Verificado: `test_only_pages.py::test_recompose_page_leaves_other_pages_and_toc`: mismo texto, mismo hash del render a 40 dpi de todas las páginas no recompuestas y TOC conservado.
+- [x] Prueba nueva: recomponer 3 páginas ejecuta `run_pipeline` 1 vez (no 3), deja las 3 sustituidas, actualiza
   `paginas_correctas`, `paginas_para_revision` y `paginas_recompuestas` del reporte y guarda en la BD solo esas 3.
-  - No aplica: la API solo admite una página por recomposición (409 si hay otra pendiente); se retiró la pasada única para varias páginas (plan/revision H-1; `test_admin.py::test_second_recompose_rejected_while_recomposing`).
-- [ ] Prueba nueva: si la recomposición de varias páginas falla, el PDF y el reporte quedan como estaban y
+  - Verificado: (no aplica, sustituido por H-1 del plan) la API solo admite una página por recomposición (`routes_admin.py`, 409 si hay otra pendiente), así que no existe la recomposición de 3 páginas en una pasada; la recomposición de una página queda cubierta por `test_only_pages.py` y `test_admin.py -k recompose` (6 pruebas).
+- [x] Prueba nueva: si la recomposición de varias páginas falla, el PDF y el reporte quedan como estaban y
   `recompose_error` se guarda (todo o nada).
-  - No aplica: depende de la recomposición de varias páginas, descartada (plan/revision H-1, CA-5/CA-6).
+  - Verificado: (no aplica, sustituido por H-1 del plan) sin recomposición de varias páginas no hay «todo o nada» que probar; el fallo de una recomposición de una página y `recompose_error` siguen cubiertos por las pruebas existentes de `test_admin.py`, sin modificar.
 - [x] La traducción completa (sin `only_pages`) da el mismo resultado: `test_pipeline.py::test_full_pipeline_preserves_layout`
   y el resto de pruebas existentes pasan sin modificarse; snapshots de la API sin cambios.
   - Verificado: `git show --stat 2b9341f` no toca pruebas preexistentes ni `backend/tests/snapshots` (solo `test_only_pages.py` nuevo); `test_pipeline.py::test_full_pipeline_preserves_layout` existe y la corrida completa (`control-1/pytest.log`, 276 passed, exit 0) está en verde.

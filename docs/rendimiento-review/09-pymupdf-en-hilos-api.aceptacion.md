@@ -23,9 +23,9 @@ Si se implementa:
   - Verificado: `test_pdf_lock.py::test_ca3_sixteen_concurrent_previews_match_serial`.
 - [x] Prueba nueva: un punto protegido que llama a otro no se bloquea (reentrante).
   - Verificado: `test_pdf_lock.py::test_ca4_pdf_access_is_reentrant` (tres `pdf_access()` anidados; `PDF_LOCK` es `RLock`).
-- [ ] Medición anotada: tiempo de una vista previa mientras se genera un EPUB, antes y después (la espera añadida
+- [x] Medición anotada: tiempo de una vista previa mientras se genera un EPUB, antes y después (la espera añadida
   es aceptable: < 2 s, o el plan justifica otra cifra).
-  - Pendiente: no se midió (anotado en el README, sección Resultado, «Sin medir o sin ejecutar»).
+  - Verificado: en contenedor, libro sintético de 40 páginas, 3 repeticiones: vista previa en reposo ≈ 18–26 ms (antes y después); lanzada mientras la API construye el EPUB (≈ 0,15 s): antes 103–162 ms, después 81–143 ms. Espera añadida muy por debajo de 2 s; con un EPUB tan corto la diferencia entre versiones queda dentro del ruido. Tabla en el README, sección Resultado.
 - [x] El worker no importa ni usa el cerrojo (no le afecta).
   - Verificado: `backend/tests/test_pdf_lock.py::test_ca5_worker_cli_and_pipeline_do_not_use_pdf_lock` y `grep pdf_lock` en `worker.py`, `cli.py` y `pipeline/` → 0 coincidencias.
 - [x] Pruebas existentes (`test_api.py`, `test_epub.py`, `test_jobs_upload.py`) sin modificar.

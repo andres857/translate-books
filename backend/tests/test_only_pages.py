@@ -1,4 +1,5 @@
 """only_pages: analyze y validate trabajan solo sobre las páginas pedidas (recomponer una página no reprocesa el libro)."""
+import hashlib
 import shutil
 
 import pymupdf
@@ -25,6 +26,12 @@ def _run(pdf, out, only=None):
 def _page_texts(path):
     with pymupdf.open(path) as d:
         return [p.get_text() for p in d]
+
+
+def _low_res_hashes(path):
+    """Hash del render a 40 dpi de cada página."""
+    with pymupdf.open(path) as d:
+        return [hashlib.sha256(p.get_pixmap(dpi=40).samples).hexdigest() for p in d]
 
 
 def _blocks(res, n):
@@ -121,11 +128,17 @@ def test_recompose_page_leaves_other_pages_and_toc(sample_pdf):
         d.set_toc([[1, "Uno", 1], [1, "Cuatro", PAGE]])
         d.saveIncr()
     before = _page_texts(book)
+    before_pix = _low_res_hashes(book)
     recompose_page(sample_pdf, book, None, PAGE, FakeTranslator(0.3), DictCache(), dict(TERMS), {})
     after = _page_texts(book)
     assert len(after) == len(before)
     for i, (a, b) in enumerate(zip(before, after, strict=True), start=1):
         if i != PAGE:
             assert a == b, f"cambió la página {i}"
+    after_pix = _low_res_hashes(book)
+    assert len(after_pix) == len(before_pix)
+    for i, (a, b) in enumerate(zip(before_pix, after_pix, strict=True), start=1):
+        if i != PAGE:
+            assert a == b, f"cambió el render a baja resolución de la página {i}"
     with pymupdf.open(book) as d:
         assert [(t[1], t[2]) for t in d.get_toc()] == [("Uno", 1), ("Cuatro", PAGE)]

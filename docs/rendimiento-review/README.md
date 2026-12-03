@@ -109,6 +109,8 @@ máquina cargada por otras pruebas: las cifras de la 1.ª pasada tienen mucho ru
 |---|---|---|
 | Recomponer una página (`recompose_page`, página 61) | 7,54 s | **0,69 s** |
 | Guardar 5000 traducciones en la caché SQLite | 12,67 s · 5000 commits | **0,41 s · 125 commits** |
+| Memoria extra del servidor al subir un PDF de 100 MB (pico de RSS) | +104 MB | **+6–7 MB** |
+| Vista previa mientras la API genera un EPUB (libro de 40 páginas; en reposo ≈ 20 ms) | 103–162 ms | 81–143 ms (dentro del ruido) |
 | PDF traducido (150 páginas: texto y render a 72 dpi) | — | **idéntico, 0 páginas distintas** |
 
 Cómo leerlo:
@@ -135,11 +137,10 @@ Cómo leerlo:
 
 ### Sin medir o sin ejecutar
 
-- 09: espera de una vista previa mientras la API genera un EPUB (riesgo aceptado en el plan).
-- 10: memoria máxima al subir un PDF de ≈ 100 MB (el cambio está cubierto por pruebas; falta la cifra).
-- 10: pruebas con marcador `s3` (`BLOCKED`: el contenedor de pruebas no tiene almacenamiento S3).
-- 03 y 06: comparación visual de páginas reales con texto rotado o curvo (las pruebas usan PDFs sintéticos; la
-  equivalencia sobre el libro real de 150 páginas dio 0 páginas distintas).
+- 09: la espera de una vista previa durante un EPUB **largo** (varios segundos) no se midió; con un EPUB de 0,15 s no se aprecia.
+- 10: pruebas con marcador `s3`: `BLOCKED` a propósito. El contenedor de pruebas no tiene red, y ejecutarlas contra el
+  SeaweedFS local reescribiría la configuración CORS del bucket real (`ensure_bucket`), lo que podría afectar a las
+  subidas desde el navegador. `download_to` del adaptador S3 queda cubierto solo por revisión de código y auditoría.
 - Prueba inestable preexistente: `test_admin.py::test_delete_job_queries_do_not_grow_with_glossary_or_attempts`
   (falló una vez en la ficha 01 y pasa al repetir; no falló en las corridas finales).
 

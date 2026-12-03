@@ -21,9 +21,9 @@ Ficha: [10-subidas-en-memoria.md](10-subidas-en-memoria.md). Marca cada casilla 
   - Verificado: `test_upload_streaming.py::test_direct_errors_leave_no_temp` (no PDF, PDF dañado y sin derechos → 400 sin temporales) y `test_from_upload_errors_leave_no_temp_and_delete_object` (los mismos casos por S3: 400, objeto borrado, sin temporales).
 - [x] Prueba nueva: subir dos veces el mismo PDF reutiliza `uploads/<sha>/original.pdf` sin corromperlo.
   - Verificado: `test_upload_streaming.py::test_same_pdf_twice_keeps_original` (misma ruta, contenido intacto, mismo inodo y `mtime`).
-- [ ] Medición anotada en la ficha: memoria máxima del proceso al crear un trabajo con un PDF de ~100 MB, antes y
+- [x] Medición anotada en la ficha: memoria máxima del proceso al crear un trabajo con un PDF de ~100 MB, antes y
   después (en contenedor de pruebas, con un PDF sintético).
-  - Pendiente: no se midió (anotado en el README, sección Resultado, «Sin medir o sin ejecutar»).
+  - Verificado: uvicorn real en contenedor sin red, PDF sintético de 104,9 MB por `POST /api/jobs`, 3 repeticiones, pico de RSS del servidor muestreado cada 10 ms: antes (`b190fbb`) 115,6 → ≈ 220 MB (+104 MB, el tamaño del PDF); después (HEAD) 115,8 → ≈ 122 MB (+6–7 MB). Tabla en el README, sección Resultado.
 - [x] Snapshots de la API sin cambios.
   - Verificado: `git show --stat 17f6dbe` no toca `backend/tests/snapshots`; la corrida completa (`control-1/pytest.log`) pasa.
 - [x] Auditor de seguridad del flujo: `VERDICT: PASS` (citado en `revision.md`).

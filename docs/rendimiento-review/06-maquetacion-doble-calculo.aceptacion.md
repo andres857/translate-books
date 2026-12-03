@@ -12,13 +12,13 @@ Ficha: [06-maquetacion-doble-calculo.md](06-maquetacion-doble-calculo.md). Marca
 
 Si se implementa:
 
-- [ ] Prueba nueva de identidad: para el PDF de muestra y los PDFs sintéticos de `test_corrections.py`, el PDF
+- [x] Prueba nueva de identidad: para el PDF de muestra y los PDFs sintéticos de `test_corrections.py`, el PDF
   generado antes y después del cambio tiene el mismo texto por página, las mismas cajas de bloques de texto
   (tolerancia 0,01 pt) y el mismo render a 72 dpi (0 píxeles distintos).
-  - Pendiente: `backend/tests/test_rebuild_single_layout.py::test_same_pdf_and_outcome_with_and_without_memo` y `test_changed_translation_is_recalculated` comparan memo activado/desactivado sobre un PDF sintético propio (mismo texto por página y mismo hash del render a 72 dpi), pero no usan el PDF de muestra ni los de `test_corrections.py` ni comparan cajas de bloques con tolerancia. El spike del plan sí midió identidad de texto y render de 872 páginas.
-- [ ] Prueba nueva: mismos `fit_scale`, `issues`, `needs_review` y `review_reasons` que antes, incluida una página
+  - Verificado: `test_rebuild_single_layout.py::test_identity_memo_on_off_sample_and_synthetic_pdfs` (PDF de muestra de las pruebas y sintéticos icon, ellipsis, toc, curved y rotated, copiados de `test_corrections.py`): mismo texto por página, mismas cajas (tolerancia 0,01 pt) y mismos bytes del render a 72 dpi con el caché activado y desactivado. Además, sobre 150 páginas de un libro real: 0 páginas distintas entre el código anterior y el actual (README, Resultado).
+- [x] Prueba nueva: mismos `fit_scale`, `issues`, `needs_review` y `review_reasons` que antes, incluida una página
   con un bloque que no cabe (se acorta) y otra con texto rotado o curvo.
-  - Pendiente: `test_same_pdf_and_outcome_with_and_without_memo` (con bloques con `fit_scale < 1`) y `test_changed_translation_is_recalculated` (bloques que se acortan) cubren `fit_scale`/`issues`/`needs_review`/`review_reasons`; falta la página con texto rotado o curvo (el PDF sintético no la incluye).
+  - Verificado: `test_rebuild_single_layout.py::test_outcome_identity_with_shortened_rotated_and_curved` (bloques que se acortan o se reducen, texto rotado 90°/270° y texto curvo detectado por el analizador): mismos `fit_scale`, `issues`, `needs_review` y `review_reasons`, texto, cajas y píxeles.
 - [x] Prueba nueva: en una página donde nada se acorta, el cálculo de maquetación de cada bloque se ejecuta 1 vez
   (contador sobre `layout.try_layout` o equivalente: no más que en la pasada en seco).
   - Verificado: `test_rebuild_single_layout.py::test_real_pass_reuses_dry_layout` (`real_on == 0` cálculos en la pasada real y `total_on <= 0,55 × total_off`); también `test_memo_is_released_after_render` y `test_flag_disables_memo`.
