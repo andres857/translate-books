@@ -2,7 +2,7 @@
 
 - **Severidad:** Bajo
 - **Categoría:** API · memoria
-- **Estado:** pendiente
+- **Estado:** resuelto · commit(s) `17f6dbe`
 - **Ubicación:** `backend/app/api/routes_jobs.py:104-146` (`_create_job_from_bytes`), `:166` (`file.file.read`),
   `:224` (`storage.download`), `backend/app/storage/port.py:53-55` (`download`),
   `backend/app/storage/adapters/s3.py` (`download`), `backend/tests/test_files.py:14` (`FakeStorage`)

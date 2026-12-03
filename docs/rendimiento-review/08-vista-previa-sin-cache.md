@@ -2,7 +2,7 @@
 
 - **Severidad:** Medio
 - **Categoría:** API · rendimiento percibido
-- **Estado:** pendiente
+- **Estado:** resuelto · commit(s) `fe98a85`
 - **Ubicación:** `backend/app/api/routes_jobs.py:346-357` (`preview`), `backend/app/api/routes_playground.py:331`
   (vista previa de variantes), `frontend/app/admin/jobs/[id]/compare.tsx:301`, `frontend/app/jobs/[id]/page.tsx:191`,
   `frontend/lib/api/playground.ts:250`

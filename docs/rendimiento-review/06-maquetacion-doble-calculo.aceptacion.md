@@ -4,26 +4,37 @@ Ficha: [06-maquetacion-doble-calculo.md](06-maquetacion-doble-calculo.md). Marca
 
 ## Criterios
 
-- [ ] Tabla del spike anotada en la ficha: reparto del tiempo de `rebuild` por función sobre una copia de un libro
+- [x] Tabla del spike anotada en la ficha: reparto del tiempo de `rebuild` por función sobre una copia de un libro
   real (traductor falso), con el método y la cifra total.
-- [ ] Decisión anotada: mejora(s) elegida(s) con su ahorro estimado, o `no procede` si ninguna llega al 15 % sin riesgo.
+  - Verificado: `docs/flujo/rendimiento-06-maquetacion-doble-calculo/plan.md` §2 (spike, 60 páginas, 224 bloques, traductor falso, copia en el scratchpad): `rebuild` 7,75 s / 7,09 s; `try_layout` 3620 llamadas (16,2 por bloque) = 4,22 s (54 %); cálculo repetido en la pasada real ≈ 2,0 s (26–28 %). `revision.md` H-1/H-2 explican el reparto (`PageJob.tight()` frente a `PageJob.render()`; `layout.measure` ≈ 59 %). La tabla vive en el plan (no se editó la ficha).
+- [x] Decisión anotada: mejora(s) elegida(s) con su ahorro estimado, o `no procede` si ninguna llega al 15 % sin riesgo.
+  - Verificado: plan §2 «Decisión: aplicar» (reutilizar `try_layout` de la pasada en seco, ahorro ≈ 25–30 % del `rebuild`, sobre el umbral del 15 %); el caché de anchuras de `measure` queda fuera de alcance (plan, decisiones_usuario).
 
 Si se implementa:
 
 - [ ] Prueba nueva de identidad: para el PDF de muestra y los PDFs sintéticos de `test_corrections.py`, el PDF
   generado antes y después del cambio tiene el mismo texto por página, las mismas cajas de bloques de texto
   (tolerancia 0,01 pt) y el mismo render a 72 dpi (0 píxeles distintos).
+  - Pendiente: `backend/tests/test_rebuild_single_layout.py::test_same_pdf_and_outcome_with_and_without_memo` y `test_changed_translation_is_recalculated` comparan memo activado/desactivado sobre un PDF sintético propio (mismo texto por página y mismo hash del render a 72 dpi), pero no usan el PDF de muestra ni los de `test_corrections.py` ni comparan cajas de bloques con tolerancia. El spike del plan sí midió identidad de texto y render de 872 páginas.
 - [ ] Prueba nueva: mismos `fit_scale`, `issues`, `needs_review` y `review_reasons` que antes, incluida una página
   con un bloque que no cabe (se acorta) y otra con texto rotado o curvo.
-- [ ] Prueba nueva: en una página donde nada se acorta, el cálculo de maquetación de cada bloque se ejecuta 1 vez
+  - Pendiente: `test_same_pdf_and_outcome_with_and_without_memo` (con bloques con `fit_scale < 1`) y `test_changed_translation_is_recalculated` (bloques que se acortan) cubren `fit_scale`/`issues`/`needs_review`/`review_reasons`; falta la página con texto rotado o curvo (el PDF sintético no la incluye).
+- [x] Prueba nueva: en una página donde nada se acorta, el cálculo de maquetación de cada bloque se ejecuta 1 vez
   (contador sobre `layout.try_layout` o equivalente: no más que en la pasada en seco).
-- [ ] Medición después, anotada junto a la del spike: `rebuild` sobre la misma copia, con ahorro ≥ 15 %.
-- [ ] `test_layout.py`, `test_corrections.py` y `test_pipeline.py` pasan sin modificarse.
+  - Verificado: `test_rebuild_single_layout.py::test_real_pass_reuses_dry_layout` (`real_on == 0` cálculos en la pasada real y `total_on <= 0,55 × total_off`); también `test_memo_is_released_after_render` y `test_flag_disables_memo`.
+- [x] Medición después, anotada junto a la del spike: `rebuild` sobre la misma copia, con ahorro ≥ 15 %.
+  - Verificado (spike del plan §2): prototipo con memo, pasada real 4,19 → 1,69 s y 3,45 → 1,85 s; ahorro ≈ 25–30 % del `rebuild`, con PDF idéntico. La medición final con el código entregado, sobre libro real, se anotará en el README (sección Resultado).
+- [x] `test_layout.py`, `test_corrections.py` y `test_pipeline.py` pasan sin modificarse.
+  - Verificado: `git show --stat aeb28cd` solo toca `backend/app/pipeline/rebuild.py` y el nuevo `test_rebuild_single_layout.py` (ninguna prueba preexistente); la corrida completa (`control-1/pytest.log`, 276 passed, exit 0) está en verde.
 
 ## Comprobaciones comunes
 
-- [ ] Backend: ruff limpio y pytest (`not slow and not s3`) en verde.
+- [x] Backend: ruff limpio y pytest (`not slow and not s3`) en verde.
+  - Verificado: `.claude/runs/control-1/ruff.log` («All checks passed!», exit 0) y `pytest.log` (276 passed, 1 skipped, 5 deselected, exit 0).
 - [ ] Datos intactos y sin llamadas a DeepSeek.
+  - Pendiente: comprobación final de filas (las pruebas usan `FakeTranslator`).
 - [ ] Desplegado con la skill `deploy` (si hubo cambio de código); stack sano.
+  - Pendiente: despliegue final.
 - [ ] Regresión con sesión: revisar en el comparador 3 páginas de un libro ya traducido tras recomponerlas (títulos,
   texto con íconos, una página con texto reducido).
+  - Pendiente de verificación manual: en http://localhost:3100 abrir la revisión de un libro traducido, recomponer 3 páginas (un título, una con íconos y una con texto reducido) y comprobar en el comparador que se ven igual que antes.

@@ -2,7 +2,7 @@
 
 - **Severidad:** Bajo
 - **Categoría:** Pipeline · CPU
-- **Estado:** pendiente
+- **Estado:** resuelto · commit(s) `0959720`
 - **Ubicación:** `backend/app/pipeline/validate.py:45-68` (`_lost_drawings`), `:71-79` (`_without_text`),
   `:82-92` (`_graphics_differ`), `:146-147` (`rawdict` por página)
 - **Verificación:** [07-validacion-render-repetido.aceptacion.md](07-validacion-render-repetido.aceptacion.md)

@@ -2,7 +2,7 @@
 
 - **Severidad:** Bajo
 - **Categoría:** API + frontend · sondeo
-- **Estado:** pendiente
+- **Estado:** resuelto · commit(s) `84f547f`
 - **Ubicación:** `frontend/app/admin/jobs/[id]/page.tsx:58-73` (`reload` + `setInterval`),
   `backend/app/api/routes_admin.py:26-32` (`_report`), `:42-62` (`book_info`), `:65-100` (`summary`)
 - **Verificación:** [11-resumen-admin-relee.aceptacion.md](11-resumen-admin-relee.aceptacion.md)

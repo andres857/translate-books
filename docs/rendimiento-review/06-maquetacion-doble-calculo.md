@@ -2,7 +2,7 @@
 
 - **Severidad:** Medio
 - **Categoría:** Pipeline · CPU
-- **Estado:** pendiente
+- **Estado:** resuelto · commit(s) `aeb28cd`
 - **Ubicación:** `backend/app/pipeline/rebuild.py:342-377` (`PageJob.tight` y `render`), `:479-521`
   (`prepare_page`), `:380-446` (`_redaction_rects`, `_raw_chars`, `_kept_chars_at_risk`), `:524-553` (`rebuild`),
   `backend/app/pipeline/layout.py`

@@ -2,7 +2,7 @@
 
 - **Severidad:** Medio
 - **Categoría:** Base de datos
-- **Estado:** pendiente
+- **Estado:** resuelto · commit(s) `266982f`
 - **Ubicación:** `backend/app/db/cache.py:17-23` (`SqlCache.set`), `backend/app/db/session.py:15-20` (pragmas),
   `backend/app/pipeline/translate.py:743` y `:827` (llamadas a `cache.set`), `backend/app/worker.py:167`, `:206`, `:265`
 - **Verificación:** [02-cache-commit-por-bloque.aceptacion.md](02-cache-commit-por-bloque.aceptacion.md)

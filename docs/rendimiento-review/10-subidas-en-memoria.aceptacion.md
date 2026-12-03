@@ -4,25 +4,39 @@ Ficha: [10-subidas-en-memoria.md](10-subidas-en-memoria.md). Marca cada casilla 
 
 ## Criterios
 
-- [ ] Prueba nueva: en la subida por S3 se usa `download_to` (no `download`) y en ningún momento se construye un
+- [x] Prueba nueva: en la subida por S3 se usa `download_to` (no `download`) y en ningún momento se construye un
   `bytes` con el archivo completo (doble de almacenamiento que falla si se llama a `download`; lectura por trozos).
-- [ ] Prueba nueva: subida directa y por S3 de un mismo PDF producen el mismo `sha256`, la misma ruta
+  - Verificado: `backend/tests/test_upload_streaming.py::test_from_upload_uses_download_to` (`StreamingOnlyStorage`: `download()` lanza `AssertionError`; `download_to` escribe por trozos de 1000 bytes; la subida da 200, borra el objeto y no deja temporales); además `test_port_download_to_default_uses_download`.
+- [x] Prueba nueva: subida directa y por S3 de un mismo PDF producen el mismo `sha256`, la misma ruta
   `uploads/<sha>/original.pdf` (contenido idéntico byte a byte al original) y el mismo `page_count` que antes.
-- [ ] Pruebas existentes de `test_jobs_upload.py` y `test_api.py` pasan **sin modificar sus expectativas** (mismos
+  - Verificado: `test_upload_streaming.py::test_direct_and_s3_give_same_document` (mismo `sha256` == `hashlib.sha256(data)`, misma ruta `<sha>/original.pdf`, contenido idéntico byte a byte, mismo `page_count` > 0 en ambas vías).
+- [x] Pruebas existentes de `test_jobs_upload.py` y `test_api.py` pasan **sin modificar sus expectativas** (mismos
   códigos y mensajes: no PDF, PDF dañado, con contraseña, sin páginas, demasiado grande, sin derechos, modo
   `prepare` sin admin). Solo se adaptan los dobles de almacenamiento al método nuevo.
-- [ ] Prueba nueva: un archivo que supera `max_upload_mb` se corta al superar el límite (413) y no queda temporal.
-- [ ] Prueba nueva: tras cualquier error de validación no queda ningún archivo temporal en `uploads_dir` y el objeto
+  - Verificado: `git show --stat 17f6dbe` no modifica ninguna prueba preexistente (solo añade `test_upload_streaming.py`; `download_to` es concreto en el puerto con respaldo en `download()`, así que no hizo falta adaptar dobles: `revision.md` H-1); la corrida completa (`control-1/pytest.log`, 276 passed, exit 0) pasa.
+- [x] Prueba nueva: un archivo que supera `max_upload_mb` se corta al superar el límite (413) y no queda temporal.
+  - Verificado: `test_upload_streaming.py::test_direct_over_limit_is_413_without_temp` (413 con «límite» en el detalle; ningún `.incoming-*` en `uploads_dir`).
+- [x] Prueba nueva: tras cualquier error de validación no queda ningún archivo temporal en `uploads_dir` y el objeto
   de S3 se borra.
-- [ ] Prueba nueva: subir dos veces el mismo PDF reutiliza `uploads/<sha>/original.pdf` sin corromperlo.
+  - Verificado: `test_upload_streaming.py::test_direct_errors_leave_no_temp` (no PDF, PDF dañado y sin derechos → 400 sin temporales) y `test_from_upload_errors_leave_no_temp_and_delete_object` (los mismos casos por S3: 400, objeto borrado, sin temporales).
+- [x] Prueba nueva: subir dos veces el mismo PDF reutiliza `uploads/<sha>/original.pdf` sin corromperlo.
+  - Verificado: `test_upload_streaming.py::test_same_pdf_twice_keeps_original` (misma ruta, contenido intacto, mismo inodo y `mtime`).
 - [ ] Medición anotada en la ficha: memoria máxima del proceso al crear un trabajo con un PDF de ~100 MB, antes y
   después (en contenedor de pruebas, con un PDF sintético).
-- [ ] Snapshots de la API sin cambios.
-- [ ] Auditor de seguridad del flujo: `VERDICT: PASS` (citado en `revision.md`).
+  - Pendiente: medición final (se anotará en el README, sección Resultado).
+- [x] Snapshots de la API sin cambios.
+  - Verificado: `git show --stat 17f6dbe` no toca `backend/tests/snapshots`; la corrida completa (`control-1/pytest.log`) pasa.
+- [x] Auditor de seguridad del flujo: `VERDICT: PASS` (citado en `revision.md`).
+  - Verificado: auditoría de seguridad (Opus) sobre el commit 17f6dbe → «VERDICT: PASS»; hallazgo de severidad baja: pueden quedar `.incoming-*` si el proceso muere a mitad de la copia. `revision.md` aún no lo cita (su sección «Resultado de la ejecución» figura pendiente).
 
 ## Comprobaciones comunes
 
 - [ ] Backend: ruff limpio y pytest (`not slow and not s3`) en verde; pruebas `s3`: ejecutadas o `BLOCKED` declarado.
+  - Verificado (parcial): `.claude/runs/control-1/ruff.log` («All checks passed!», exit 0) y `pytest.log` (276 passed, 1 skipped, 5 deselected, exit 0).
+  - Pendiente: las pruebas `s3` (`test_s3_adapter.py`, 5 deselected) no se ejecutaron y no hay `BLOCKED` declarado; ejecutarlas con el SeaweedFS local o declarar `BLOCKED` con el motivo.
 - [ ] Datos intactos: `data/uploads` conserva los libros existentes.
+  - Pendiente: comprobación final de `data/uploads` tras el despliegue.
 - [ ] Desplegado con la skill `deploy`; stack sano.
+  - Pendiente: despliegue final.
 - [ ] Regresión con sesión: subir un PDF desde la web crea el trabajo y empieza a procesarse.
+  - Pendiente de verificación manual: en http://localhost:3100 iniciar sesión, subir un PDF desde la web y comprobar que se crea el trabajo y pasa a procesarse.

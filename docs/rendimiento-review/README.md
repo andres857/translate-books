@@ -30,17 +30,17 @@ Total ≈ 24 min. Un solo proceso `worker` atiende libros, recomposiciones y Pla
 
 | # | Severidad | Problema | Verificación | Estado |
 |---|---|---|---|---|
-| 01 | Alto | [Cancelar durante la traducción no detiene las llamadas ya encoladas](01-cancelar-no-detiene-llamadas.md) | [criterios](01-cancelar-no-detiene-llamadas.aceptacion.md) | pendiente |
-| 02 | Medio | [La caché de traducciones hace un commit por bloque](02-cache-commit-por-bloque.md) | [criterios](02-cache-commit-por-bloque.aceptacion.md) | pendiente |
-| 03 | Alto | [Recomponer una página reprocesa el libro entero](03-recomponer-reprocesa-libro.md) | [criterios](03-recomponer-reprocesa-libro.aceptacion.md) | pendiente |
-| 04 | Alto | [Reanudar repite nombres y glosario y puede no aprovechar la caché](04-reanudar-repite-nombres-glosario.md) | [criterios](04-reanudar-repite-nombres-glosario.aceptacion.md) | pendiente |
-| 05 | Medio | [El análisis del PDF nunca se guarda y se repite](05-analisis-no-se-guarda.md) | [criterios](05-analisis-no-se-guarda.aceptacion.md) | pendiente |
-| 06 | Medio | [La maquetación calcula cada bloque dos veces](06-maquetacion-doble-calculo.md) | [criterios](06-maquetacion-doble-calculo.aceptacion.md) | pendiente |
-| 07 | Bajo | [La validación vuelve a renderizar la página por cada gráfico perdido](07-validacion-render-repetido.md) | [criterios](07-validacion-render-repetido.aceptacion.md) | pendiente |
-| 08 | Medio | [La vista previa renderiza en cada petición, sin caché HTTP](08-vista-previa-sin-cache.md) | [criterios](08-vista-previa-sin-cache.aceptacion.md) | pendiente |
-| 09 | Medio | [PyMuPDF se usa desde varios hilos en la API](09-pymupdf-en-hilos-api.md) | [criterios](09-pymupdf-en-hilos-api.aceptacion.md) | pendiente |
-| 10 | Bajo | [Las subidas cargan el PDF entero en memoria varias veces](10-subidas-en-memoria.md) | [criterios](10-subidas-en-memoria.aceptacion.md) | pendiente |
-| 11 | Bajo | [El resumen del admin se recalcula cada 2,5 s mientras el libro se procesa](11-resumen-admin-relee.md) | [criterios](11-resumen-admin-relee.aceptacion.md) | pendiente |
+| 01 | Alto | [Cancelar durante la traducción no detiene las llamadas ya encoladas](01-cancelar-no-detiene-llamadas.md) | [criterios](01-cancelar-no-detiene-llamadas.aceptacion.md) | resuelto · `b6f246d` |
+| 02 | Medio | [La caché de traducciones hace un commit por bloque](02-cache-commit-por-bloque.md) | [criterios](02-cache-commit-por-bloque.aceptacion.md) | resuelto · `266982f` |
+| 03 | Alto | [Recomponer una página reprocesa el libro entero](03-recomponer-reprocesa-libro.md) | [criterios](03-recomponer-reprocesa-libro.aceptacion.md) | resuelto · `2b9341f` |
+| 04 | Alto | [Reanudar repite nombres y glosario y puede no aprovechar la caché](04-reanudar-repite-nombres-glosario.md) | [criterios](04-reanudar-repite-nombres-glosario.aceptacion.md) | resuelto · `29cf201` |
+| 05 | Medio | [El análisis del PDF nunca se guarda y se repite](05-analisis-no-se-guarda.md) | [criterios](05-analisis-no-se-guarda.aceptacion.md) | resuelto · `5df1839` |
+| 06 | Medio | [La maquetación calcula cada bloque dos veces](06-maquetacion-doble-calculo.md) | [criterios](06-maquetacion-doble-calculo.aceptacion.md) | resuelto · `aeb28cd` |
+| 07 | Bajo | [La validación vuelve a renderizar la página por cada gráfico perdido](07-validacion-render-repetido.md) | [criterios](07-validacion-render-repetido.aceptacion.md) | resuelto · `0959720` |
+| 08 | Medio | [La vista previa renderiza en cada petición, sin caché HTTP](08-vista-previa-sin-cache.md) | [criterios](08-vista-previa-sin-cache.aceptacion.md) | resuelto · `fe98a85` |
+| 09 | Medio | [PyMuPDF se usa desde varios hilos en la API](09-pymupdf-en-hilos-api.md) | [criterios](09-pymupdf-en-hilos-api.aceptacion.md) | resuelto · `e6552a2` |
+| 10 | Bajo | [Las subidas cargan el PDF entero en memoria varias veces](10-subidas-en-memoria.md) | [criterios](10-subidas-en-memoria.aceptacion.md) | resuelto · `17f6dbe` |
+| 11 | Bajo | [El resumen del admin se recalcula cada 2,5 s mientras el libro se procesa](11-resumen-admin-relee.md) | [criterios](11-resumen-admin-relee.aceptacion.md) | resuelto · `84f547f` |
 | 12 | Alto | [Un solo worker y una sola cola: un libro largo bloquea todo](12-un-solo-worker.md) | [criterios](12-un-solo-worker.aceptacion.md) | pendiente |
 
 Estados: `pendiente` · `resuelto · commit(s)` · `no procede` (el spike demostró que no hay problema o no hay ganancia;

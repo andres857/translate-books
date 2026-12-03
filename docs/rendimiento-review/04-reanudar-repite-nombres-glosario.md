@@ -2,7 +2,7 @@
 
 - **Severidad:** Alto (costo de API)
 - **Categoría:** Pipeline · reanudación
-- **Estado:** pendiente
+- **Estado:** resuelto · commit(s) `29cf201`
 - **Ubicación:** `backend/app/pipeline/runner.py:243-253` (nombres propios), `:259-269` (glosario),
   `backend/app/worker.py:149-172` (`process`: `effective_glossary`, `run_pipeline`, `save_auto` al final),
   `backend/app/pipeline/translate.py:554-558` (`cache_key`)

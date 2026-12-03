@@ -2,7 +2,7 @@
 
 - **Severidad:** Medio (riesgo latente: no reproducido)
 - **Categoría:** API · concurrencia
-- **Estado:** pendiente
+- **Estado:** resuelto · commit(s) `e6552a2`
 - **Ubicación:** `backend/app/api/routes_jobs.py:122` (abrir el PDF al subir), `:353` (vista previa),
   `backend/app/api/routes_admin.py:57` (`book_info`), `backend/app/api/routes_playground.py:331`,
   `backend/app/pipeline/epub.py:515`, `:556` (EPUB al descargar), `backend/app/glossary_service.py` (hilo de glosario)

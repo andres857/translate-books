@@ -2,7 +2,7 @@
 
 - **Severidad:** Alto
 - **Categoría:** Pipeline · trabajo repetido
-- **Estado:** pendiente
+- **Estado:** resuelto · commit(s) `2b9341f`
 - **Ubicación:** `backend/app/pipeline/runner.py:338-398` (`recompose_page`), `:117-181` (`_analyze_and_ocr`),
   `:314` (`validate`), `backend/app/pipeline/analyze.py:714` (`analyze`), `backend/app/pipeline/validate.py:95`,
   `backend/app/worker.py:194-221` (`process_recompose`), `backend/app/playground.py:453-485` (`compose_variant`)

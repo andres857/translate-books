@@ -2,7 +2,7 @@
 
 - **Severidad:** Alto (costo de API)
 - **Categoría:** Pipeline · concurrencia
-- **Estado:** pendiente
+- **Estado:** resuelto · commit(s) `b6f246d`
 - **Ubicación:** `backend/app/pipeline/translate.py:724` (`translate_segments`), `:819` (`shorten_segments`),
   `backend/app/pipeline/glossary.py:272` (`discover_glossary`), `backend/app/pipeline/digitize.py:295` (`correct_segments`)
 - **Verificación:** [01-cancelar-no-detiene-llamadas.aceptacion.md](01-cancelar-no-detiene-llamadas.aceptacion.md)

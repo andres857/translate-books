@@ -2,7 +2,7 @@
 
 - **Severidad:** Medio
 - **Categoría:** Pipeline · trabajo repetido
-- **Estado:** pendiente
+- **Estado:** resuelto · commit(s) `5df1839`
 - **Ubicación:** `backend/app/pipeline/runner.py:117-181` (`_analyze_and_ocr`), `:237-240` (`run_pipeline`),
   `:408-440` (`prepare_book`), `backend/app/pipeline/types.py` (`Segment`, `PageInfo`, `Style`)
 - **Verificación:** [05-analisis-no-se-guarda.aceptacion.md](05-analisis-no-se-guarda.aceptacion.md)
