@@ -19,6 +19,36 @@ from app.pipeline.types import PageInfo, Segment
 
 log = logging.getLogger(__name__)
 
+# Reutiliza en la pasada real el resultado de layout.try_layout de la pasada en seco (mismas entradas exactas).
+# Se puede poner a False (monkeypatch) para comparar contra el cálculo completo.
+LAYOUT_MEMO = True
+
+
+def _words_key(words) -> tuple:
+    return tuple(None if w is None else tuple((p.text, p.bold, p.italic, p.color) for p in w.pieces)
+                 for w in words)
+
+
+def _memo_layout(memo: dict | None, dry: bool, wkey: tuple, words, choice, size: float, hscale: float,
+                 leading: float, width: float, first_baseline: float, bottom_limit: float,
+                 indents: list[float] | None = None):
+    """layout.try_layout con memoria por página. La clave incluye todas las entradas del cálculo (texto y
+    estilo de cada pieza, caras de fuente, bold_scale y todos los argumentos numéricos). Solo la pasada en
+    seco guarda; la real solo consulta. Nadie muta el resultado (layout.render solo lo lee)."""
+    if memo is None:
+        return layout.try_layout(words, choice, size, hscale, leading, width, first_baseline, bottom_limit,
+                                 indents)
+    fkey = tuple(sorted((k, id(f)) for k, f in choice.faces.items()))
+    key = (wkey, fkey, getattr(choice, "bold_scale", 1.0), size, hscale, leading, width, first_baseline,
+           bottom_limit, tuple(indents) if indents else None)
+    hit = memo.get(key)
+    if hit is not None:
+        return hit[0]
+    res = layout.try_layout(words, choice, size, hscale, leading, width, first_baseline, bottom_limit, indents)
+    if dry:
+        memo[key] = (res, choice)  # se guarda la fuente para que sus caras (y sus id) sigan vivas
+    return res
+
 
 class InkMap:
     """Render de la página original para saber si una zona está realmente libre (sin ilustraciones,
@@ -164,7 +194,7 @@ def _align_for(align: str, rect: pymupdf.Rect, box: pymupdf.Rect) -> str:
 
 
 def place_rotated(page: pymupdf.Page, seg: Segment, fonts: FontResolver, min_scale: float,
-                  min_size: float, dry: bool = False) -> tuple[float, bool, pymupdf.Rect]:
+                  min_size: float, dry: bool = False, memo: dict | None = None) -> tuple[float, bool, pymupdf.Rect]:
     """Etiqueta vertical: se maqueta en horizontal (una línea) y se gira alrededor de su origen."""
     st = seg.style
     choice = fonts.choose(st, (seg.translation or "") + seg.html)
@@ -183,15 +213,16 @@ def place_rotated(page: pymupdf.Page, seg: Segment, fonts: FontResolver, min_sca
     floor = max(min_scale, min(1.0, min_size / max(size, 0.1)))
     ox, oy = seg.origin or (rect.x1, rect.y1)
     res, ok, sc = None, False, 1.0
+    wkey = _words_key(words) if memo is not None else ()
     for cond in (1.0, 0.96, 0.92):
-        res = layout.try_layout(words, choice, size, hscale * cond, size, avail, 0, 0)
+        res = _memo_layout(memo, dry, wkey, words, choice, size, hscale * cond, size, avail, 0, 0)
         if res.fits:
             ok = True
             break
     if not ok:
         sc = 0.97
         while sc > 0.3:
-            res = layout.try_layout(words, choice, size * sc, hscale * 0.92, size, avail, 0, 0)
+            res = _memo_layout(memo, dry, wkey, words, choice, size * sc, hscale * 0.92, size, avail, 0, 0)
             if res.fits:
                 break
             sc -= 0.03
@@ -205,11 +236,13 @@ def place_rotated(page: pymupdf.Page, seg: Segment, fonts: FontResolver, min_sca
 
 def place_segment(page: pymupdf.Page, seg: Segment, fonts: FontResolver, obstacles: list[pymupdf.Rect],
                   containers: list[pymupdf.Rect], min_scale: float, min_size: float,
-                  ink: InkMap | None = None, dry: bool = False) -> tuple[float, bool, pymupdf.Rect]:
+                  ink: InkMap | None = None, dry: bool = False,
+                  memo: dict | None = None) -> tuple[float, bool, pymupdf.Rect]:
     """Inserta la traducción con el motor propio. Devuelve (escala aplicada, cabe sin revisión, zona ocupada).
-    Con dry=True solo calcula cómo quedaría, sin dibujar."""
+    Con dry=True solo calcula cómo quedaría, sin dibujar. `memo` (opcional, por página) reutiliza los
+    cálculos de maquetación de la pasada en seco."""
     if seg.rotation:
-        return place_rotated(page, seg, fonts, min_scale, min_size, dry)
+        return place_rotated(page, seg, fonts, min_scale, min_size, dry, memo)
     if seg.block_type == "curved" and seg.path:
         from app.pipeline.curved import place_curved
 
@@ -267,11 +300,13 @@ def place_segment(page: pymupdf.Page, seg: Segment, fonts: FontResolver, obstacl
             indents = [v if v > 0.5 * st.size else 0.0 for v in lefts]
             indents.append(min(indents))  # las líneas extra de la traducción usan la sangría mínima
 
+    wkey = _words_key(words) if memo is not None else ()
+
     def attempt(box: pymupdf.Rect, s: float, condense: float):
         fb = first - 0.75 * size * (1 - s)  # al reducir se mantiene la parte superior de la primera línea
         ind = [i + (rect.x0 - box.x0) for i in indents] if indents else None
-        res = layout.try_layout(words, choice, size * s, hscale * condense, leading * s, box.width, fb,
-                                limit_for(box), ind)
+        res = _memo_layout(memo, dry, wkey, words, choice, size * s, hscale * condense, leading * s, box.width,
+                           fb, limit_for(box), ind)
         return res, fb
 
     # 1) caja original condensando levemente  2) crecer hacia abajo en espacio libre
@@ -342,8 +377,9 @@ def _shrink(r: pymupdf.Rect, d: float = 1.0) -> pymupdf.Rect:
 class PageJob:
     """Página ya preparada (texto original borrado) lista para calcular y dibujar las traducciones."""
 
-    def __init__(self, run, targets, info, min_size: float = 5.5):
+    def __init__(self, run, targets, info, min_size: float = 5.5, memo: dict | None = None):
         self._run, self.targets, self.info, self.min_size = run, targets, info, min_size
+        self._memo = memo  # cálculos de la pasada en seco; se libera al terminar render()
 
     def tight(self):
         """Bloques que solo caben reduciendo mucho: (segmentos, {clave: máx. caracteres})."""
@@ -358,7 +394,11 @@ class PageJob:
     def render(self):
         """Dibuja. Que la traducción ocupe más o menos que el original no es un error (el español es más
         largo); solo se pide revisión si el texto quedó ilegible o se superpone con otro bloque."""
-        results = self._run(dry=False)
+        try:
+            results = self._run(dry=False)
+        finally:
+            if self._memo is not None:
+                self._memo.clear()
         for s in self.targets:
             scale, _ok, _used = results[s.key]
             s.fit_scale = round(scale, 3)
@@ -503,6 +543,8 @@ def prepare_page(page: pymupdf.Page, info: PageInfo, fonts: FontResolver, min_sc
     # el texto que se conserva (números, símbolos, texto en curva) también es un obstáculo
     kept_text = [pymupdf.Rect(b[:4]) for b in page.get_text("blocks") if not pymupdf.Rect(b[:4]).is_empty]
     image_rects = [pymupdf.Rect(im["bbox"]) for im in page.get_image_info()]
+    memo: dict | None = {} if LAYOUT_MEMO else None
+
     def run(dry: bool) -> dict[str, tuple[float, bool]]:
         # zona ocupada por cada bloque: la original y, una vez colocado, la realmente usada
         occupied = {s.key: pymupdf.Rect(s.bbox) for s in info.segments}
@@ -513,12 +555,12 @@ def prepare_page(page: pymupdf.Page, info: PageInfo, fonts: FontResolver, min_sc
             # imágenes y gráficos que contienen el texto son fondos, no obstáculos
             obstacles += [r for r in image_rects + shapes if abs(own & r) < 0.5 * abs(own)]
             obstacles += [r for r in kept_text if abs(own & r) < 0.3 * abs(r)]
-            scale, ok, used = place_segment(page, s, fonts, obstacles, containers, min_scale, min_size, ink, dry)
+            scale, ok, used = place_segment(page, s, fonts, obstacles, containers, min_scale, min_size, ink, dry, memo)
             occupied[s.key] = used | own
             out[s.key] = (scale, ok, used)
         return out
 
-    return PageJob(run, targets, info, min_size)
+    return PageJob(run, targets, info, min_size, memo)
 
 
 def rebuild(doc: pymupdf.Document, pages: list[PageInfo], fonts: FontResolver, min_scale: float = 0.75,
