@@ -291,7 +291,8 @@ def run_pipeline(
     def shorten(segs, limits):
         segs = [s for s in segs if not s.edited]  # lo escrito a mano no se reescribe con el modelo
         if segs:
-            shorten_segments(segs, limits, translator, cache, title, concurrency=opts.concurrency)
+            shorten_segments(segs, limits, translator, cache, title, concurrency=opts.concurrency,
+                            should_stop=should_stop)
 
     # progreso: la mitad para preparar, la otra mitad para dibujar
     def on_page(n, phase):

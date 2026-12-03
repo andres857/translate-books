@@ -12,7 +12,7 @@ import json
 import logging
 import re
 import threading
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import as_completed
 from dataclasses import dataclass, field
 from typing import Callable, Protocol
 
@@ -20,6 +20,7 @@ import httpx
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from app.pipeline.glossary import match_glossary, missing_terms
+from app.pipeline.pools import cancellable_pool
 from app.pipeline.protect import Protector, count_placeholders, restore
 from app.pipeline.types import Segment
 
@@ -721,7 +722,7 @@ def translate_segments(
         size_items = max_items if attempt == 0 else (5 if attempt == 1 else 1)
         batches = _batches(pending, max_chars, size_items)
         retry_list: list[Segment] = []
-        with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
+        with cancellable_pool(concurrency) as pool:
             futures = [pool.submit(run, b) for b in batches]
             for fut in as_completed(futures):
                 batch, result = fut.result()
@@ -782,7 +783,8 @@ def translate_segments(
 
 
 def shorten_segments(segments: list[Segment], targets: dict[str, int], translator: Translator, cache: Cache,
-                     title: str = "", concurrency: int = 4, batch_size: int = 12) -> int:
+                     title: str = "", concurrency: int = 4, batch_size: int = 12,
+                    should_stop: Callable[[], bool] | None = None) -> int:
     """Pide versiones más breves de traducciones que no caben. Devuelve cuántas se acortaron."""
     if not segments:
         return 0
@@ -816,9 +818,12 @@ def shorten_segments(segments: list[Segment], targets: dict[str, int], translato
                 return {}
 
         out: dict[str, dict] = {}
-        with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
+        with cancellable_pool(concurrency) as pool:
             for part in pool.map(call, chunks):
                 out.update(part)
+                if should_stop and should_stop():
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    break
         for it in pending:
             tr = (out.get(it["id"]) or {}).get("translation")
             if isinstance(tr, str) and tr.strip():

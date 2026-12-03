@@ -12,9 +12,9 @@ import logging
 import re
 import unicodedata
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
+from app.pipeline.pools import cancellable_pool
 from app.pipeline.types import Segment
 
 log = logging.getLogger(__name__)
@@ -269,7 +269,7 @@ def discover_glossary(candidates: list[Candidate], title: str, translator, concu
             if on_progress:
                 on_progress(done[0], len(batches))
 
-    with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
+    with cancellable_pool(concurrency) as pool:
         results = list(pool.map(run, batches))
     domains: Counter[str] = Counter()
     entries: dict[str, GlossaryProposal] = {}

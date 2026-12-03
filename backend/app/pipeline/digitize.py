@@ -27,6 +27,7 @@ from typing import Callable
 import pymupdf
 
 from app.pipeline.analyze import analyze
+from app.pipeline.pools import cancellable_pool
 from app.pipeline.runner import INVALID_FN_RE, Cancelled, PipelineResult
 from app.pipeline.translate import CORRECT_PROMPT_VERSION, NUM_RE, TAG_RE, _batches, sanitize_html
 from app.pipeline.types import PageInfo, Segment
@@ -192,8 +193,6 @@ def html_escape(text: str) -> str:
 
 def ocr_pages(doc: pymupdf.Document, numbers: list[int], lang: str, tick) -> dict[int, list[Segment]]:
     """OCR en paralelo (Tesseract es un proceso externo); el render se hace en este hilo, en serie."""
-    from concurrent.futures import ThreadPoolExecutor
-
     from PIL import Image
 
     result: dict[int, list[Segment]] = {}
@@ -292,7 +291,7 @@ def correct_segments(segments: list[Segment], translator, cache, lang: str, conc
         except Exception as e:  # noqa: BLE001
             return batch, e
 
-    with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
+    with cancellable_pool(concurrency) as pool:
         futures = [pool.submit(run, b) for b in _batches(todo, max_chars, max_items)]
         for fut in as_completed(futures):
             if should_stop and should_stop():
