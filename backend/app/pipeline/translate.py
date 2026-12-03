@@ -552,6 +552,13 @@ class TranslationStats:
     warnings: list[str] = field(default_factory=list)
 
 
+def _flush(cache) -> None:
+    """Confirma en la caché persistente lo acumulado (las cachés en memoria no tienen flush)."""
+    fl = getattr(cache, "flush", None)
+    if fl:
+        fl()
+
+
 def cache_key(model: str, protected: str, glossary: dict) -> str:
     """Solo cuentan las entradas del glosario que aparecen en el texto: corregir un término vuelve a
     traducir los bloques que lo contienen, no todo el libro."""
@@ -749,6 +756,7 @@ def translate_segments(
                             on_progress(done, stats.total)
                     else:
                         retry_list.append(s)
+                _flush(cache)
         pending = retry_list
 
     # repartir las traducciones conjuntas entre sus bloques
@@ -830,6 +838,7 @@ def shorten_segments(segments: list[Segment], targets: dict[str, int], translato
                 src = next(s.protected for s in segments if s.key == it["id"])
                 results[it["id"]] = match_case(src, sanitize_html(tr))
                 cache.set(it["_cache"], results[it["id"]], translator.model)
+        _flush(cache)
     changed = 0
     for s in segments:
         tr = results.get(s.key)

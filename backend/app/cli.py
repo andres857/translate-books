@@ -92,8 +92,15 @@ def cmd_translate(args) -> None:
                            only_pages=parse_pages(args.pages), detect_names=rs.provider != "fake",
                            visual_check=not args.no_visual)
     terms = {t: "NAME" for t in args.protect or []}
-    result = run_pipeline(Path(args.pdf), Path(args.out), translator, SqlCache(session), terms, {}, opts, progress)
-    session.close()
+    cache = SqlCache(session)
+    try:
+        result = run_pipeline(Path(args.pdf), Path(args.out), translator, cache, terms, {}, opts, progress)
+    finally:
+        try:
+            cache.flush()
+        except Exception:
+            logging.getLogger("cli").exception("No se pudo guardar en la caché lo traducido pendiente")
+        session.close()
     r = result.report
     print(f"\n\nListo en {time.time() - t0:.0f}s -> {result.output_pdf}")
     print(f"Reporte: {result.report_path}")

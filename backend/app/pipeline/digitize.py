@@ -322,6 +322,9 @@ def correct_segments(segments: list[Segment], translator, cache, lang: str, conc
                         stats.unchanged += 1
                     else:
                         stats.corrected += 1
+                flush = getattr(cache, "flush", None)
+                if flush:
+                    flush()
             done += len(batch)
             if on_progress:
                 on_progress(done, stats.total)

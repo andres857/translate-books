@@ -32,6 +32,15 @@ from app.pipeline.types import ensure_unique_keys
 
 log = logging.getLogger("worker")
 
+
+def _flush_cache(cache: SqlCache) -> None:
+    """Confirma lo pendiente de la caché (también si el trabajo se cancela o falla: lo ya pagado no se pierde).
+    Un fallo del flush se registra y no tapa la excepción original."""
+    try:
+        cache.flush()
+    except Exception:
+        log.exception("No se pudo guardar en la caché lo traducido pendiente")
+
 # peso de cada etapa en el progreso global (%)
 STAGE_WEIGHTS = {"analyze": (0, 4), "ocr": (4, 10), "protect": (10, 12), "glossary": (12, 16), "translate": (16, 78),
                  "rebuild": (78, 93), "validate": (93, 100)}
@@ -165,8 +174,12 @@ def process(job_id: int) -> None:
         log.info("Trabajo %s: modo de traducción %s (%s)", job_id, rs.provider, translator.model)
         out_dir = st.outputs_dir / f"job_{job.id}"
         with SessionLocal() as cache_s:
-            result = run_pipeline(Path(doc.path), out_dir, translator, SqlCache(cache_s), terms, glossary,
-                                  opts, progress, should_stop)
+            cache = SqlCache(cache_s)
+            try:
+                result = run_pipeline(Path(doc.path), out_dir, translator, cache, terms, glossary,
+                                      opts, progress, should_stop)
+            finally:
+                _flush_cache(cache)
         save_results(s, job, result.pages)
         if opts.discover_glossary:  # solo si se descubrió en esta pasada (si no, se borraría el revisado)
             save_auto(s, doc, result.domain, result.glossary_auto)
@@ -204,9 +217,13 @@ def process_recompose(s, job: Job, options: dict, translator, terms, glossary, o
                 if sg.translation}
             log.info("Trabajo %s: recomponiendo la página %s (%s bloque(s) editados)", job.id, n, len(overrides))
             with SessionLocal() as cache_s:
-                info = recompose_page(Path(job.document.path), Path(job.output_path),
-                                      Path(job.report_path) if job.report_path else None, n, translator,
-                                      SqlCache(cache_s), terms, glossary, overrides, opts, progress, should_stop)
+                cache = SqlCache(cache_s)
+                try:
+                    info = recompose_page(Path(job.document.path), Path(job.output_path),
+                                          Path(job.report_path) if job.report_path else None, n, translator,
+                                          cache, terms, glossary, overrides, opts, progress, should_stop)
+                finally:
+                    _flush_cache(cache)
             save_results(s, job, [info], only={n})
         options.pop("recompose_error", None)
     except Cancelled:
@@ -263,9 +280,13 @@ def process_digitize(s, job: Job, rs, options: dict, progress, should_stop) -> N
                            concurrency=rs.concurrency, batch_chars=st.translation_batch_chars,
                            batch_items=st.translation_batch_max_segments)
     with SessionLocal() as cache_s:
-        result = run_digitize(Path(job.document.path), st.outputs_dir / f"job_{job.id}", opts, translator,
-                              SqlCache(cache_s), progress, should_stop, display_name=job.document.original_name,
-                              fonts_dirs=st.fonts_dirs)
+        cache = SqlCache(cache_s)
+        try:
+            result = run_digitize(Path(job.document.path), st.outputs_dir / f"job_{job.id}", opts, translator,
+                                  cache, progress, should_stop, display_name=job.document.original_name,
+                                  fonts_dirs=st.fonts_dirs)
+        finally:
+            _flush_cache(cache)
     save_results(s, job, result.pages)
     job.document.title = result.title
     options["ocr_pages"] = result.report["estadisticas"]["paginas_ocr_lista"]
