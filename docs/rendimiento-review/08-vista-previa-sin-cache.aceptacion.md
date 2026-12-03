@@ -23,7 +23,7 @@ Ficha: [08-vista-previa-sin-cache.md](08-vista-previa-sin-cache.md). Marca cada 
 - [ ] A través del frontend desplegado: `curl -sI` a `localhost:3100/api/jobs/<id>/pages/1/preview` sin sesión → 401
   (no se filtra nada); con sesión queda como «Pendiente de verificación manual» comprobar en la pestaña Red que la
   segunda visita a una página da 304.
-  - Pendiente: requiere el despliegue final (`curl -sI` sin sesión → 401).
+  - Verificado (parte sin sesión): `curl` a `localhost:3100/api/jobs/2/pages/1/preview` y a `localhost:8000/…` sin sesión → 401 tras el despliegue final. La casilla queda abierta solo por la parte con sesión.
   - Pendiente de verificación manual: en http://localhost:3100 iniciar sesión, abrir el comparador de un libro, abrir la pestaña Red del navegador y comprobar que la segunda visita a una página devuelve 304.
 - [x] Snapshots de la API y pruebas existentes (`test_api.py`, `test_auth_matrix.py`) sin modificar.
   - Verificado: `git show --stat fe98a85` solo toca `backend/app/api/routes_jobs.py` y el nuevo `test_preview_cache.py` (ni snapshots ni pruebas preexistentes); la corrida completa pasa (`control-1/pytest.log`, 276 passed, exit 0).
@@ -36,7 +36,7 @@ Ficha: [08-vista-previa-sin-cache.md](08-vista-previa-sin-cache.md). Marca cada 
   - Verificado: `.claude/runs/control-1/ruff.log` («All checks passed!», exit 0) y `pytest.log` (276 passed, 1 skipped, 5 deselected, exit 0).
 - [ ] Frontend, si se tocó: `frontend-test` en verde.
   - No aplica: la ficha 08 no toca el frontend (plan: «cambios en el frontend» fuera de alcance; `git show --stat fe98a85` sin archivos de `frontend/`).
-- [ ] Desplegado con la skill `deploy`; stack sano.
-  - Pendiente: despliegue final.
+- [x] Desplegado con la skill `deploy`; stack sano.
+  - Verificado: `docker compose up -d --build` exit 0 (`.claude/runs/final/deploy.log`); `docker compose ps`: api y frontend healthy, worker, worker-fast, backup, cdn y seaweedfs arriba; `localhost:8000/api/health` → `{"ok":true}`; `localhost:3100/login` → 200.
 - [ ] Regresión con sesión: el comparador muestra la página nueva justo después de recomponerla (sin recarga forzada).
   - Pendiente de verificación manual: en http://localhost:3100 iniciar sesión, recomponer una página en el comparador de un libro y comprobar que la imagen nueva aparece sin recargar (el ETag cambia con el `mtime`, cubierto por `test_ca3_changed_mtime_invalidates_etag`).

@@ -18,17 +18,17 @@ Ficha: [11-resumen-admin-relee.md](11-resumen-admin-relee.md). Marca cada casill
   - Verificado: `backend/tests/test_admin_author_cache.py::test_dos_llamadas_abren_el_pdf_una_vez` y `test_cambiar_mtime_relee` (además `test_archivo_inexistente_autor_none_sin_llamar_a_la_cache` y `test_autor_del_nombre_no_abre_el_pdf`). La prueba llama a `book_info`, que usa `_pdf_author` con caché por (ruta, `mtime_ns`), la misma que usa `summary`.
 - [x] La respuesta de `summary` no cambia (snapshots y `test_admin.py` sin modificar).
   - Verificado: `git show --stat 84f547f` no toca `backend/tests/snapshots` ni `test_admin.py`; en el backend solo cambia `routes_admin.py` (memoriza el autor) y la corrida completa (`control-1/pytest.log`, 276 passed, exit 0) pasa.
-- [ ] `handoff/check.mjs`: 0 problemas (no se tocan estilos).
-  - Pendiente: ejecutar `node handoff/check.mjs frontend/app frontend/lib` en la corrida completa del frontend (el commit modifica `frontend/app/admin/jobs/[id]/page.tsx`, sin evidencia de la comprobación).
+- [x] `handoff/check.mjs`: 0 problemas (no se tocan estilos).
+  - Verificado: `node handoff/check.mjs frontend/app frontend/lib` dentro de la corrida final de `frontend-test`: «Problemas: 0» (`.claude/runs/final/frontend-test.log`).
 
 ## Comprobaciones comunes
 
 - [x] Backend: ruff limpio y pytest (`not slow and not s3`) en verde.
   - Verificado: `.claude/runs/control-1/ruff.log` («All checks passed!», exit 0) y `pytest.log` (276 passed, 1 skipped, 5 deselected, exit 0).
-- [ ] Frontend: `frontend-test` en verde (tsc, lint, vitest, build, `check.mjs`).
-  - Pendiente: la corrida completa del frontend con build está pendiente (solo vitest: 28 pruebas pasaron en la verificación de la corriente).
-- [ ] Desplegado con la skill `deploy`; stack sano.
-  - Pendiente: despliegue final.
+- [x] Frontend: `frontend-test` en verde (tsc, lint, vitest, build, `check.mjs`).
+  - Verificado: corrida final `frontend-test` (HEAD `8430f63`): tsc, lint, vitest 28 passed (4 archivos), build «Compiled successfully», `check.mjs` 0 problemas, exit 0 (`.claude/runs/final/frontend-test.log`).
+- [x] Desplegado con la skill `deploy`; stack sano.
+  - Verificado: `docker compose up -d --build` exit 0 (`.claude/runs/final/deploy.log`); `docker compose ps`: api y frontend healthy, worker, worker-fast, backup, cdn y seaweedfs arriba; `localhost:8000/api/health` → `{"ok":true}`; `localhost:3100/login` → 200.
 - [ ] Regresión con sesión: abrir la revisión de un libro en proceso muestra el avance en vivo y, al terminar,
   aparecen las páginas y los totales sin recargar.
   - Pendiente de verificación manual: en http://localhost:3100 iniciar sesión como admin, abrir la revisión de un libro en proceso, comprobar que el progreso y la etapa avanzan y que, al terminar, aparecen páginas y totales sin recargar.

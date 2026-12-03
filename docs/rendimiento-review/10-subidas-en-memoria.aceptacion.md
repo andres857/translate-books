@@ -23,7 +23,7 @@ Ficha: [10-subidas-en-memoria.md](10-subidas-en-memoria.md). Marca cada casilla 
   - Verificado: `test_upload_streaming.py::test_same_pdf_twice_keeps_original` (misma ruta, contenido intacto, mismo inodo y `mtime`).
 - [ ] Medición anotada en la ficha: memoria máxima del proceso al crear un trabajo con un PDF de ~100 MB, antes y
   después (en contenedor de pruebas, con un PDF sintético).
-  - Pendiente: medición final (se anotará en el README, sección Resultado).
+  - Pendiente: no se midió (anotado en el README, sección Resultado, «Sin medir o sin ejecutar»).
 - [x] Snapshots de la API sin cambios.
   - Verificado: `git show --stat 17f6dbe` no toca `backend/tests/snapshots`; la corrida completa (`control-1/pytest.log`) pasa.
 - [x] Auditor de seguridad del flujo: `VERDICT: PASS` (citado en `revision.md`).
@@ -31,12 +31,12 @@ Ficha: [10-subidas-en-memoria.md](10-subidas-en-memoria.md). Marca cada casilla 
 
 ## Comprobaciones comunes
 
-- [ ] Backend: ruff limpio y pytest (`not slow and not s3`) en verde; pruebas `s3`: ejecutadas o `BLOCKED` declarado.
-  - Verificado (parcial): `.claude/runs/control-1/ruff.log` («All checks passed!», exit 0) y `pytest.log` (276 passed, 1 skipped, 5 deselected, exit 0).
-  - Pendiente: las pruebas `s3` (`test_s3_adapter.py`, 5 deselected) no se ejecutaron y no hay `BLOCKED` declarado; ejecutarlas con el SeaweedFS local o declarar `BLOCKED` con el motivo.
-- [ ] Datos intactos: `data/uploads` conserva los libros existentes.
-  - Pendiente: comprobación final de `data/uploads` tras el despliegue.
-- [ ] Desplegado con la skill `deploy`; stack sano.
-  - Pendiente: despliegue final.
+- [x] Backend: ruff limpio y pytest (`not slow and not s3`) en verde; pruebas `s3`: ejecutadas o `BLOCKED` declarado.
+  - Verificado (corrida final, HEAD `8430f63`): ruff «All checks passed!» y pytest `306 passed, 1 skipped, 5 deselected`, exit 0 (`.claude/runs/final/backend-test.log`).
+  - BLOCKED: sin almacenamiento S3 en `backend-test` (el contenedor de pruebas no tiene red ni almacenamiento); las pruebas `s3` (`test_s3_adapter.py`, 5 deselected) siguen sin ejecutarse.
+- [x] Datos intactos: `data/uploads` conserva los libros existentes.
+  - Verificado: tras el despliegue, las 4 rutas distintas de `documents.path` existen en `data/uploads` (4 `original.pdf`, ningún archivo borrado, ningún `.incoming-*`; todavía no hay `analysis-*.json.gz` porque no se ha procesado ningún libro nuevo).
+- [x] Desplegado con la skill `deploy`; stack sano.
+  - Verificado: `docker compose up -d --build` exit 0 (`.claude/runs/final/deploy.log`); `docker compose ps`: api y frontend healthy, worker, worker-fast, backup, cdn y seaweedfs arriba; `localhost:8000/api/health` → `{"ok":true}`; `localhost:3100/login` → 200.
 - [ ] Regresión con sesión: subir un PDF desde la web crea el trabajo y empieza a procesarse.
   - Pendiente de verificación manual: en http://localhost:3100 iniciar sesión, subir un PDF desde la web y comprobar que se crea el trabajo y pasa a procesarse.

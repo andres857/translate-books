@@ -28,18 +28,18 @@ Ficha: [03-recomponer-reprocesa-libro.md](03-recomponer-reprocesa-libro.md). Mar
   - Verificado: `git show --stat 2b9341f` no toca pruebas preexistentes ni `backend/tests/snapshots` (solo `test_only_pages.py` nuevo); `test_pipeline.py::test_full_pipeline_preserves_layout` existe y la corrida completa (`control-1/pytest.log`, 276 passed, exit 0) está en verde.
 - [x] Playground: `test_playground_compose.py` pasa sin modificarse (misma salida de `compose_variant`).
   - Verificado: `backend/tests/test_playground_compose.py` no aparece en el commit 2b9341f y la corrida completa pasa.
-- [ ] Medición anotada en la ficha: tiempo de recomponer 1 página antes y después, sobre una **copia** de un libro
+- [x] Medición anotada en la ficha: tiempo de recomponer 1 página antes y después, sobre una **copia** de un libro
   real en el scratchpad, con el traductor falso.
-  - Pendiente: medición final (se anotará en el README, sección Resultado). Línea base del plan: analyze 93,5 s + validate 13,0 s por recomposición en el libro de 610 páginas.
+  - Verificado: medición sobre copia (150 páginas de un libro real, traductor falso): `recompose_page` de la página 61 pasa de 7,54 s a 0,69 s; tabla en el README, sección Resultado.
 
 ## Comprobaciones comunes
 
 - [x] Backend: ruff limpio y pytest (`not slow and not s3`) en verde.
   - Verificado: `.claude/runs/control-1/ruff.log` («All checks passed!», exit 0) y `pytest.log` (276 passed, 1 skipped, 5 deselected, exit 0).
-- [ ] Datos intactos y sin llamadas a DeepSeek.
-  - Pendiente: comprobación final de filas (las pruebas usan `FakeTranslator`, pero no hay verificación de datos reales todavía).
-- [ ] Desplegado con la skill `deploy`; stack sano.
-  - Pendiente: despliegue final.
+- [x] Datos intactos y sin llamadas a DeepSeek.
+  - Verificado: `data/app.db` (solo lectura) tras el despliegue final: jobs 5, pages 1674, segments 14428, glossary 350, translation_cache 6972, playground_runs 3, documents 5 = línea base; `alembic_version` = `a2c4e6b8d0f1`. Las pruebas usan traductores falsos, sin red.
+- [x] Desplegado con la skill `deploy`; stack sano.
+  - Verificado: `docker compose up -d --build` exit 0 (`.claude/runs/final/deploy.log`); `docker compose ps`: api y frontend healthy, worker, worker-fast, backup, cdn y seaweedfs arriba; `localhost:8000/api/health` → `{"ok":true}`; `localhost:3100/login` → 200.
 - [ ] Regresión con sesión: corregir un bloque en la revisión de un libro, recomponer la página y ver el cambio en
   el comparador; las demás páginas siguen igual.
   - Pendiente de verificación manual: en http://localhost:3100 abrir la revisión de un libro traducido, corregir un bloque, pulsar recomponer en esa página y comprobar en el comparador que cambia solo esa página.

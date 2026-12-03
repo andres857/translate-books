@@ -25,9 +25,9 @@ Ficha: [05-analisis-no-se-guarda.md](05-analisis-no-se-guarda.md). Marca cada ca
   - Verificado: `test_analysis_cache.py::test_saved_blocks_have_no_translation_state` (en memoria sí hay traducción; en el archivo `translation`, `protected` y `fit_scale` son `None` y `placeholders == {}`).
 - [x] Borrar el libro elimina también el archivo de caché (prueba o comprobación de `delete_job`).
   - Verificado: `test_analysis_cache.py::test_delete_job_removes_cache_file` (`playground.delete_job` devuelve la carpeta `uploads/<sha>`; tras `remove_path` el archivo ya no existe).
-- [ ] Medición anotada en la ficha: etapa `analyze` en la primera y en la segunda pasada sobre una copia de un
+- [x] Medición anotada en la ficha: etapa `analyze` en la primera y en la segunda pasada sobre una copia de un
   libro real, con el traductor falso.
-  - Pendiente: medición final (se anotará en el README, sección Resultado).
+  - Verificado: medición sobre copia (150 páginas escaneadas, traductor falso): 1.ª pasada analyze 5,9 s + ocr 185,8 s; 2.ª pasada sobre el mismo PDF analyze 0,0 s + ocr 0,0 s (antes: 10,3 s + 713,8 s); tabla en el README, sección Resultado.
 - [x] Pruebas existentes (`test_pipeline.py`, `test_corrections.py`, `test_playground_compose.py`) sin modificar.
   - Verificado: `git show --stat 5df1839` solo añade `backend/tests/test_analysis_cache.py` en pruebas (no toca ninguna preexistente) y la corrida completa (`control-1/pytest.log`, 276 passed, exit 0) está en verde.
 
@@ -35,7 +35,7 @@ Ficha: [05-analisis-no-se-guarda.md](05-analisis-no-se-guarda.md). Marca cada ca
 
 - [x] Backend: ruff limpio y pytest (`not slow and not s3`) en verde.
   - Verificado: `.claude/runs/control-1/ruff.log` («All checks passed!», exit 0) y `pytest.log` (276 passed, 1 skipped, 5 deselected, exit 0).
-- [ ] Datos intactos: en `data/uploads` solo aparecen archivos `analysis-*.json.gz` nuevos; nada se borra.
-  - Pendiente: comprobación final de `data/uploads` tras el despliegue.
-- [ ] Desplegado con la skill `deploy`; stack sano.
-  - Pendiente: despliegue final.
+- [x] Datos intactos: en `data/uploads` solo aparecen archivos `analysis-*.json.gz` nuevos; nada se borra.
+  - Verificado: tras el despliegue, las 4 rutas distintas de `documents.path` existen en `data/uploads` (4 `original.pdf`, ningún archivo borrado, ningún `.incoming-*`; todavía no hay `analysis-*.json.gz` porque no se ha procesado ningún libro nuevo).
+- [x] Desplegado con la skill `deploy`; stack sano.
+  - Verificado: `docker compose up -d --build` exit 0 (`.claude/runs/final/deploy.log`); `docker compose ps`: api y frontend healthy, worker, worker-fast, backup, cdn y seaweedfs arriba; `localhost:8000/api/health` → `{"ok":true}`; `localhost:3100/login` → 200.

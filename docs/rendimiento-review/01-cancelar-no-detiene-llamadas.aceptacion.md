@@ -27,7 +27,7 @@ Ficha: [01-cancelar-no-detiene-llamadas.md](01-cancelar-no-detiene-llamadas.md).
   - Verificado: ruff `All checks passed!` (exit 0). pytest: 202 passed, 1 failed, 1 skipped; el fallo (`test_admin.py::test_delete_job_queries_do_not_grow_with_glossary_or_attempts`, 16 ≠ 17 consultas por la sesión de auth) es intermitente y ajeno al cambio: repetido 2 veces aislado → `3 passed`. Queda anotado como prueba inestable preexistente.
 - [x] Datos intactos y sin llamadas a DeepSeek.
   - Verificado: las pruebas usan traductores falsos y la BD temporal de `backend-test` (no monta `data/`).
-- [ ] Desplegado con la skill `deploy`; stack sano.
-  - Pendiente: se despliega en el punto de control tras la ficha 04.
+- [x] Desplegado con la skill `deploy`; stack sano.
+  - Verificado: `docker compose up -d --build` exit 0 (`.claude/runs/final/deploy.log`); `docker compose ps`: api y frontend healthy, worker, worker-fast, backup, cdn y seaweedfs arriba; `localhost:8000/api/health` → `{"ok":true}`; `localhost:3100/login` → 200.
 - [ ] Regresión con sesión: cancelar un libro en traducción lo deja «cancelado» en segundos y se puede reanudar.
   - Pendiente de verificación manual: cancelar un libro mientras traduce en http://localhost:3100 y comprobar que pasa a «cancelado» en pocos segundos y que «Reanudar» continúa.

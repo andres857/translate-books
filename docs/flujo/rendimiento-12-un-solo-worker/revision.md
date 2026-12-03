@@ -31,4 +31,5 @@
   - H-7: `safe_step`: un fallo puntual al reclamar se registra y el bucle sigue.
   - H-8: la fixture de limpieza de las pruebas se niega a actuar fuera de la BD de pruebas.
 - Riesgo aceptado (anotado): `--scale` de un servicio con `WORKER_ID` fijo no está soportado (una réplica por carril).
-- Copia previa real de la BD: ver sección «Resultado» del README (se hace justo antes del despliegue).
+- Copia previa real de la BD (antes del despliegue): `docker compose run --rm backup python -m app.cli backup once` → `data/backups/app-2026-12-03.db` (19,0 MB, `integrity_check` ok; jobs 5, segments 14428, translation_cache 6972).
+- Despliegue: `docker compose up -d --build` exit 0; `worker` (carril long) y `worker-fast` (carril short) arriba; `alembic_version` = `a2c4e6b8d0f1`; filas de `data/app.db` iguales a la línea base.

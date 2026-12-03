@@ -2,7 +2,7 @@
 
 - **Severidad:** Alto
 - **Categoría:** Arquitectura · cola de trabajos
-- **Estado:** pendiente
+- **Estado:** resuelto · commit(s) `8430f63`
 - **Ubicación:** `backend/app/worker.py:64-71` (`claim_job`), `:283-288` (`recover_orphans`), `:291-306` (`main`),
   `backend/app/playground.py:817-824` (`claim_run`), `backend/app/db/models.py` (`Job`, `PlaygroundRun`),
   `backend/app/db/cache.py`, `docker-compose.yml` (servicio `worker`), `backend/app/cli.py` (`active-jobs`)

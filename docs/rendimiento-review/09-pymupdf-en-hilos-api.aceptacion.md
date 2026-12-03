@@ -25,7 +25,7 @@ Si se implementa:
   - Verificado: `test_pdf_lock.py::test_ca4_pdf_access_is_reentrant` (tres `pdf_access()` anidados; `PDF_LOCK` es `RLock`).
 - [ ] Medición anotada: tiempo de una vista previa mientras se genera un EPUB, antes y después (la espera añadida
   es aceptable: < 2 s, o el plan justifica otra cifra).
-  - Pendiente: medición final (se anotará en el README, sección Resultado). El plan §6 solo justifica la espera de forma cualitativa (la API construye el EPUB solo si falta o está obsoleto; las vistas repetidas responden 304 sin cerrojo) y no contiene cifras.
+  - Pendiente: no se midió (anotado en el README, sección Resultado, «Sin medir o sin ejecutar»).
 - [x] El worker no importa ni usa el cerrojo (no le afecta).
   - Verificado: `backend/tests/test_pdf_lock.py::test_ca5_worker_cli_and_pipeline_do_not_use_pdf_lock` y `grep pdf_lock` en `worker.py`, `cli.py` y `pipeline/` → 0 coincidencias.
 - [x] Pruebas existentes (`test_api.py`, `test_epub.py`, `test_jobs_upload.py`) sin modificar.
@@ -35,7 +35,7 @@ Si se implementa:
 
 - [x] Backend: ruff limpio y pytest (`not slow and not s3`) en verde.
   - Verificado: `.claude/runs/control-1/ruff.log` («All checks passed!», exit 0) y `pytest.log` (276 passed, 1 skipped, 5 deselected, exit 0).
-- [ ] Datos intactos y sin llamadas a DeepSeek.
-  - Pendiente: comprobación final de filas (las pruebas usan `FAKE_TRANSLATOR`).
-- [ ] Desplegado con la skill `deploy` (si hubo cambio de código); stack sano.
-  - Pendiente: despliegue final.
+- [x] Datos intactos y sin llamadas a DeepSeek.
+  - Verificado: `data/app.db` (solo lectura) tras el despliegue final: jobs 5, pages 1674, segments 14428, glossary 350, translation_cache 6972, playground_runs 3, documents 5 = línea base; `alembic_version` = `a2c4e6b8d0f1`. Las pruebas usan traductores falsos, sin red.
+- [x] Desplegado con la skill `deploy` (si hubo cambio de código); stack sano.
+  - Verificado: `docker compose up -d --build` exit 0 (`.claude/runs/final/deploy.log`); `docker compose ps`: api y frontend healthy, worker, worker-fast, backup, cdn y seaweedfs arriba; `localhost:8000/api/health` → `{"ok":true}`; `localhost:3100/login` → 200.

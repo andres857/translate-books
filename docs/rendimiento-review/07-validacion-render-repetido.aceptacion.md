@@ -20,7 +20,7 @@ Ficha: [07-validacion-render-repetido.md](07-validacion-render-repetido.md). Mar
 
 - [x] Backend: ruff limpio y pytest (`not slow and not s3`) en verde.
   - Verificado: `.claude/runs/control-1/ruff.log` («All checks passed!», exit 0) y `pytest.log` (276 passed, 1 skipped, 5 deselected, exit 0).
-- [ ] Datos intactos y sin llamadas a DeepSeek.
-  - Pendiente: comprobación final de filas (las pruebas no usan traductor ni red).
-- [ ] Desplegado con la skill `deploy`; stack sano.
-  - Pendiente: despliegue final.
+- [x] Datos intactos y sin llamadas a DeepSeek.
+  - Verificado: `data/app.db` (solo lectura) tras el despliegue final: jobs 5, pages 1674, segments 14428, glossary 350, translation_cache 6972, playground_runs 3, documents 5 = línea base; `alembic_version` = `a2c4e6b8d0f1`. Las pruebas usan traductores falsos, sin red.
+- [x] Desplegado con la skill `deploy`; stack sano.
+  - Verificado: `docker compose up -d --build` exit 0 (`.claude/runs/final/deploy.log`); `docker compose ps`: api y frontend healthy, worker, worker-fast, backup, cdn y seaweedfs arriba; `localhost:8000/api/health` → `{"ok":true}`; `localhost:3100/login` → 200.
