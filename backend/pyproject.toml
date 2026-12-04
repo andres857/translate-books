@@ -14,6 +14,7 @@ dependencies = [
   "uvicorn[standard]",
   "python-multipart",
   "sqlalchemy>=2.0",
+  "psycopg[binary]>=3.3",
   "alembic",
   "pydantic-settings",
   "httpx",

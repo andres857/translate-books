@@ -24,6 +24,48 @@ mkdir data                  # créala tú: si la crea Docker queda a nombre de r
 docker compose up --build -d
 ```
 
+La configuración predeterminada sigue usando SQLite. La superposición `compose.postgres.yml` prepara PostgreSQL
+local para una migración supervisada; no la uses para el cambio definitivo hasta verificar y ensayar el procedimiento.
+
+### Migrar una instalación SQLite existente
+
+Prepara las credenciales una sola vez con el siguiente comando. En PowerShell usa `${PWD}` en lugar de `$(pwd)`.
+Guarda `data/postgres.env` junto con las copias de seguridad y nunca lo subas a Git.
+
+```bash
+docker run --rm -v "$(pwd)/data:/data" -v "$(pwd)/backend:/app:ro" -w /app python:3.12-slim python -m app.db.postgres_setup
+```
+
+Realiza el cambio en una ventana sin usuarios ni trabajos activos. No reutilices una base PostgreSQL que contenga
+datos. Conserva `data/app.db`, sus archivos WAL/SHM y la copia creada abajo hasta haber verificado la aplicación.
+
+```bash
+docker compose exec -T api python -m app.cli active-jobs  # debe indicar «sin trabajos activos»
+docker compose -f docker-compose.yml -f compose.postgres.yml build api
+docker compose stop backup worker worker-fast api
+docker compose -f docker-compose.yml -f compose.postgres.yml up -d --no-deps postgres
+docker compose -f docker-compose.yml -f compose.postgres.yml run --rm --no-deps api python -m app.db.migrate_postgres snapshot --source /data/app.db --writers-stopped
+# Anota la ruta /data/backups/sqlite-pre-postgres-...db impresa por el comando anterior.
+docker compose -f docker-compose.yml -f compose.postgres.yml run --rm --no-deps api alembic upgrade head
+docker compose -f docker-compose.yml -f compose.postgres.yml run --rm --no-deps api python -m app.db.migrate_postgres transfer --source /data/backups/<copia-sqlite>.db --writers-stopped
+docker compose -f docker-compose.yml -f compose.postgres.yml up -d
+```
+
+La transferencia comprueba el esquema, las versiones de migración, la integridad, todas las filas y las secuencias;
+rechaza un destino ocupado. Si algún paso falla, no arranques la nueva API ni borres la base original. Los PDF,
+`data/settings.json` y el volumen de SeaweedFS permanecen por separado y también deben conservarse.
+
+Si la verificación falla **antes de aceptar nuevas escrituras en PostgreSQL**, vuelve temporalmente a la base SQLite
+original conservada. Comprueba de nuevo que no haya trabajos activos antes de detener servicios; después:
+
+```bash
+docker compose stop backup worker worker-fast api
+docker compose -f docker-compose.yml -f compose.sqlite-rollback.yml up -d --no-deps api worker worker-fast backup
+```
+
+Mantén el archivo de superposición en los comandos Compose mientras se use SQLite. Si PostgreSQL ya recibió nuevas
+escrituras, detenerse y reconciliar los datos antes de volver a SQLite: hacerlo directamente perdería esos cambios.
+
 En `.env` pon la llave de DeepSeek, `DEEPSEEK_API_KEY=sk-…`, o pégala después en la web, en
 **Administración › Configuración**.
 
@@ -40,8 +82,8 @@ Abre http://localhost:3000. Los PDF originales y traducidos quedan en `data/` (n
 
 ## Desarrollo con Docker (recarga en caliente)
 
-Solo hace falta Docker: `compose.dev.yml` se superpone a `docker-compose.yml` con los mismos puertos y la misma BD
-(`data/`), así que **no puede estar arriba a la vez que el stack de producción**.
+Solo hace falta Docker: `compose.dev.yml` se superpone a `docker-compose.yml` con los mismos puertos y la misma BD,
+así que **no puede estar arriba a la vez que el stack de producción**.
 
 ```bash
 docker compose exec -T api python -m app.cli active-jobs   # sin trabajos activos antes de bajar producción
@@ -191,44 +233,26 @@ La aplicación pide correo y contraseña. No hay autorregistro: las cuentas las 
 
 ## Copias de seguridad y purga (servicio `backup`)
 
-`docker compose up -d` arranca también `backup` (misma imagen que `api`, mismo usuario `APP_UID`): cada día a las
-`BACKUP_HOUR` UTC (3 por defecto) copia `data/app.db` en `data/backups/app-AAAA-MM-DD.db`, borra las copias más
-antiguas dejando las `BACKUP_KEEP` más recientes (7) y ejecuta la purga de datos de login (`app.cli purge`). Al
-arrancar, si falta la copia del día, la hace en ese momento (sirve en un equipo que no está encendido a esa hora).
-Lo que hace queda en `docker compose logs backup`.
+El servicio `backup` crea cada día una copia SQLite `data/backups/app-AAAA-MM-DD.db` o, con la superposición
+PostgreSQL, un archivo `app-AAAA-MM-DD.dump` mediante `pg_dump`. La copia PostgreSQL comprueba su índice con
+`pg_restore --list` antes de reemplazar la copia del día. Cada formato conserva sus `BACKUP_KEEP` copias más recientes;
+el servicio también ejecuta la purga habitual de datos de login. Para forzar copia y purga en SQLite:
+`docker compose run --rm backup python -m app.cli backup once`.
 
-- **Copia consistente**: usa la API de backup de sqlite3, así que es válida aunque `api`, `worker` y `worker-fast` estén escribiendo
-  (WAL); cada copia es un solo archivo (`journal_mode=DELETE`) que pasa `PRAGMA integrity_check` antes de quedar con
-  su nombre definitivo. Una segunda copia el mismo día reemplaza la de ese día.
-- **Forzar una copia ahora** (p. ej. antes de una migración):
-  `docker compose run --rm backup python -m app.cli backup once`.
-- **Retención**: solo cuenta los archivos `data/backups/app-AAAA-MM-DD.db`; las copias manuales
-  (`data/app.db.bak-*`) nunca se borran.
-- **Qué no cubre**: los PDF de `data/uploads` y `data/outputs` ni el volumen de SeaweedFS; y las copias están en el
-  mismo disco. Para protegerte de un disco roto, copia `data/` (o al menos `data/backups/`) a otro disco.
+Con PostgreSQL se deben incluir `-f docker-compose.yml -f compose.postgres.yml` en los comandos Compose. Las copias
+de SQL no incluyen `data/uploads`, `data/outputs`, `data/settings.json` ni el volumen de SeaweedFS.
+Guarda estos datos, las copias SQL y `data/postgres.env` fuera del equipo para protegerlos frente a fallos de disco.
 
-**Restaurar una copia** (reemplaza la BD: para `api`, `worker`, `worker-fast` y `backup`, que son los que la abren):
+Para **probar una restauración sin sustituir la base activa**, crea una base nueva y restaura en ella (sustituye
+`<archivo.dump>` por una copia existente; el nombre `translate_restore` no debe existir):
 
 ```bash
-docker compose exec -T api python -m app.cli active-jobs   # debe decir «sin trabajos activos»
-docker compose stop backup worker worker-fast api
-# aparta la BD actual con su -wal/-shm (no la borres hasta comprobar la restaurada)
-d=data/antes-de-restaurar-$(date +%Y%m%d-%H%M); mkdir "$d" && mv data/app.db data/app.db-wal data/app.db-shm "$d"/ 2>/dev/null
-cp data/backups/app-2026-11-18.db data/app.db
-docker compose up -d
-curl -fsS localhost:8000/api/health                        # {"ok":true}
+docker compose -f docker-compose.yml -f compose.postgres.yml exec -T postgres createdb -U translate translate_restore
+docker compose -f docker-compose.yml -f compose.postgres.yml run --rm --no-deps api pg_restore --exit-on-error --no-owner --host postgres --username translate --dbname translate_restore /data/backups/<archivo.dump>
 ```
 
-Si había trabajos activos, espera a que terminen (o cancélalos) antes de parar `worker` y `worker-fast`. Para comprobar una copia sin
-tocar `data/app.db`, arráncala en un contenedor aparte con otra carpeta y otro puerto:
-
-```bash
-mkdir -p /tmp/prueba-restaurar && cp data/backups/app-2026-11-18.db /tmp/prueba-restaurar/app.db
-docker run -d --rm --name prueba-restaurar --user "$(id -u):$(id -g)" -v /tmp/prueba-restaurar:/data \
-  -e DATABASE_URL=sqlite:////data/app.db -e DATA_DIR=/data -p 127.0.0.1:8765:8000 traductor-backend \
-  sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
-sleep 10; curl -fsS localhost:8765/api/health; docker stop prueba-restaurar
-```
+Verifica los datos restaurados antes de decidir cualquier sustitución. No uses `docker compose down -v`: eliminaría
+los volúmenes persistentes. Conserva la base SQLite original y su copia independiente después de la migración.
 
 ## Administración (`/admin`)
 
@@ -277,7 +301,7 @@ solo lo usa `docker compose` (producción y `compose.dev.yml`); **ambos** = lo l
 | `S3_CORS_ORIGINS` | ambos | Orígenes autorizados a subir con URL prefirmada (CORS del bucket). En Docker, sin definir: `localhost:3000`, `:5173` y `:WEB_PORT`. |
 | `S3_PORT` / `CDN_PORT` | Docker | Puertos publicados de SeaweedFS (8333) y del CDN (8080). |
 | `S3_INTERNAL_ENDPOINT` / `S3_PUBLIC_ENDPOINT` | Docker | Endpoint S3 desde el contenedor (`http://seaweedfs:8333`) y el que ve el navegador para las URL prefirmadas y la CSP (`http://localhost:S3_PORT`). Cambiarlos solo con otro proveedor. |
-| `DATABASE_URL` / `DATA_DIR` | sin Docker | BD y carpeta de datos (`sqlite:///./data/app.db`, `./data`, relativos a `backend/`). En Docker: `/data/app.db` y `/data` (= `./data` del repo). |
+| `DATABASE_URL` / `DATA_DIR` | sin Docker | BD y carpeta de datos (`sqlite:///./data/app.db`, `./data`, relativos a `backend/`). En Docker: SQLite de forma predeterminada o PostgreSQL con la superposición, y `/data` (= `./data` del repo). |
 | `S3_ENDPOINT` | sin Docker | Endpoint S3 visto desde el host (`http://localhost:8333`; vacío = AWS). En Docker lo fija el compose a partir de `S3_INTERNAL_ENDPOINT`. |
 | `CORS_ORIGINS` | sin Docker | Origen exacto del navegador (`http://localhost:3000`): CORS y comprobación de `Origin` en escrituras. En Docker: `http://localhost:WEB_PORT`. |
 

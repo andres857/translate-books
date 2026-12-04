@@ -3,6 +3,7 @@
 /* Medidas propias de maquetación (el handoff permite escribirlas a mano, en un bloque aparte) */
 :root {
   --color-danger: #d92d20; /* handoff-allow: el paquete no trae rojo; acciones destructivas (eliminar) */
+  --color-paper: #ffffff; /* handoff-allow: el papel del documento permanece blanco */
   --layout-nav: 272px;      /* nav-2 */
   --layout-nav-row: 32px;   /* altura de enlace nav-2 */
   --layout-nav-icon: 20px;  /* caja del icono nav-2 */
@@ -33,6 +34,31 @@
   --layout-thumb-l: 196px;  /* miniatura grande */
   --layout-preview: 440px;  /* visor de página junto a la galería */
   --layout-scope-btn: 420px;
+}
+
+/* El handoff solo define la paleta clara; esta paleta adapta sus tokens al modo oscuro. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-palette-1: #0000004d; /* handoff-allow: superposición para modo oscuro */
+  --color-palette-2: #f1f3f7; /* handoff-allow: texto principal oscuro */
+  --color-palette-3: #b7d2ff; /* handoff-allow: hover primario oscuro */
+  --color-palette-6: #c3c9d4; /* handoff-allow: texto secundario oscuro */
+  --color-palette-7: #9bc1ff; /* handoff-allow: enlaces y foco oscuros */
+  --color-palette-9: #aeb7c6; /* handoff-allow: texto atenuado oscuro */
+  --color-palette-10: #72d18a; /* handoff-allow: estado correcto oscuro */
+  --color-palette-11: #697586; /* handoff-allow: borde fuerte oscuro */
+  --color-palette-12: #596475; /* handoff-allow: borde oscuro */
+  --color-palette-13: #465262; /* handoff-allow: borde oscuro */
+  --color-palette-14: #303a49; /* handoff-allow: separador oscuro */
+  --color-palette-15: #303a49cc; /* handoff-allow: separador translúcido oscuro */
+  --color-palette-16: #252e3a; /* handoff-allow: superficie elevada oscura */
+  --color-palette-17: #111822; /* handoff-allow: fondo oscuro */
+  --color-palette-19: #1a2330e6; /* handoff-allow: superficie translúcida oscura */
+  --color-primary: #9bc1ff; /* handoff-allow: acción principal oscura */
+  --color-danger: #ff8175; /* handoff-allow: acciones destructivas legibles en superficies oscuras */
+  --color-surface: #1a2330; /* handoff-allow: superficie oscura */
+  --color-text-primary: #f1f3f7; /* handoff-allow: texto principal oscuro */
+  --color-text-secondary: #c3c9d4; /* handoff-allow: texto secundario oscuro */
 }
 
 * { box-sizing: border-box; }
@@ -400,7 +426,7 @@ td ul { margin: 0; padding-left: var(--space-9); }
 .sheets-inner.single { grid-template-columns: minmax(0, 1fr); width: calc(var(--layout-zoom) / 2); }
 .sheet { margin: 0; display: grid; gap: var(--space-3); min-width: 0; }
 .sheet figcaption { color: var(--color-palette-6); font-size: var(--font-size-200); line-height: var(--font-line-height-5); font-weight: var(--font-weight-500); }
-.sheet .paper { position: relative; background: var(--color-surface); box-shadow: var(--shadow-4); }
+.sheet .paper { position: relative; background: var(--color-paper); box-shadow: var(--shadow-4); }
 .sheet img { display: block; width: 100%; height: auto; }
 .sheet .mark { position: absolute; pointer-events: none; border: var(--layout-focus) solid var(--color-palette-7); background: var(--color-palette-1); border-radius: var(--radius-1); }
 
@@ -579,7 +605,7 @@ td .badge { margin-left: var(--space-4); }
 
 /* página: imagen real del PDF con la capa de bloques encima */
 .pg-sheet {
-  position: relative; width: 100%; background: var(--color-surface); overflow: hidden;
+  position: relative; width: 100%; background: var(--color-paper); overflow: hidden;
   border: var(--layout-line) solid var(--color-palette-13); border-radius: var(--radius-1); box-shadow: var(--shadow-4);
 }
 .pg-sheet img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -591,7 +617,7 @@ td .badge { margin-left: var(--space-4); }
 .pg-blk:hover, .pg-blk.hl { outline: var(--layout-focus) solid color-mix(in srgb, var(--color-palette-7) 55%, transparent); background: color-mix(in srgb, var(--color-palette-7) 8%, transparent); }
 .pg-blk.sel { outline: var(--layout-focus) solid var(--color-palette-7); background: color-mix(in srgb, var(--color-palette-7) 12%, transparent); }
 .pg-blk.warn { outline: var(--layout-focus) dashed var(--color-palette-2); }
-.pg-blk.dim { background: color-mix(in srgb, var(--color-surface) 65%, transparent); }
+.pg-blk.dim { background: color-mix(in srgb, var(--color-paper) 65%, transparent); }
 .pg-empty {
   display: grid; place-content: center; justify-items: center; gap: var(--space-7); padding: var(--space-12); text-align: center;
   min-height: var(--layout-editor); background: var(--color-palette-16); border-style: dashed; box-shadow: none;

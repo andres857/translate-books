@@ -4,11 +4,12 @@
    obligatorio de contraseña, solo la tarjeta centrada. No muestra nada protegido hasta conocer la sesión. */
 import type { ReactNode } from "react";
 import type { AuthState } from "@/lib/api";
+import type { Theme } from "@/lib/theme";
 import { usePathname } from "next/navigation";
 import { AuthProvider, PUBLIC_PATHS, useAuth, useAuthRedirect } from "@/lib/auth";
 import { SideNav } from "./nav";
 
-function Shell({ children }: { children: ReactNode }) {
+function Shell({ children, initialTheme }: { children: ReactNode; initialTheme: Theme }) {
   const { state } = useAuth();
   const { allowed } = useAuthRedirect();
   const pathname = usePathname() ?? "/";
@@ -20,16 +21,16 @@ function Shell({ children }: { children: ReactNode }) {
   if (bare) return <div className="auth-screen">{children}</div>;
   return (
     <div className="app">
-      <SideNav />
+      <SideNav initialTheme={initialTheme} />
       <div className="content">{children}</div>
     </div>
   );
 }
 
-export function AppShell({ children, initial }: { children: ReactNode; initial?: AuthState | null }) {
+export function AppShell({ children, initial, initialTheme }: { children: ReactNode; initial?: AuthState | null; initialTheme: Theme }) {
   return (
     <AuthProvider initial={initial}>
-      <Shell>{children}</Shell>
+      <Shell initialTheme={initialTheme}>{children}</Shell>
     </AuthProvider>
   );
 }

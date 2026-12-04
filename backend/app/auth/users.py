@@ -5,7 +5,7 @@ import logging
 import re
 from datetime import timedelta
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -71,7 +71,11 @@ def reset_password(db: Session, user: User, *, actor_id: int | None = None, ip: 
 
 def guarded_update(db: Session, user: User, values: dict) -> None:
     """Aplica `values` en un único UPDATE condicional: si el cambio deja sin admin activo, no se aplica
-    (atómico en SQLite, sin carreras entre dos administradores)."""
+    (atómico en SQLite; PostgreSQL serializa los cambios protegidos durante la transacción)."""
+    if db.get_bind().dialect.name == "postgresql":
+        # Serialize concurrent changes affecting the last-admin invariant, including changes to different rows.
+        db.execute(text("SELECT pg_advisory_xact_lock(617438209153)"))
+        db.refresh(user)
     removes_admin = (values.get("role", user.role) != "admin") or (values.get("active", user.active) is False)
     stmt = update(User).where(User.id == user.id)
     if removes_admin:

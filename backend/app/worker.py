@@ -95,18 +95,22 @@ def worker_identity() -> str:
     return get_settings().worker_id.strip() or socket.gethostname()
 
 
-def _lane_sql(lane: str | None) -> str:
+def _lane_sql(lane: str | None, dialect: str = "sqlite") -> str:
     lane = validate_lane(lane)
-    return {"all": "", "short": f" AND {_IS_RECOMPOSE}", "long": f" AND NOT ({_IS_RECOMPOSE})"}[lane]
+    condition = _IS_RECOMPOSE
+    if dialect == "postgresql":
+        condition = ("CASE WHEN json_typeof(options->'recompose') = 'array' "
+                     "THEN json_array_length(options->'recompose') > 0 ELSE false END")
+    return {"all": "", "short": f" AND ({condition})", "long": f" AND NOT ({condition})"}[lane]
 
 
 def claim_job(worker_id: str | None = None, lane: str | None = None) -> int | None:
     """Toma el siguiente trabajo en cola de su carril con un único UPDATE atómico que lo deja a nombre del worker."""
-    sql = text(
-        "UPDATE jobs SET status='running', error=NULL, worker_id=:wid, heartbeat_at=:now WHERE id = ("
-        f"SELECT id FROM jobs WHERE status='queued'{_lane_sql(lane)} ORDER BY id LIMIT 1) AND status='queued' "
-        "RETURNING id").bindparams(bindparam("now", type_=_TS))
     with SessionLocal() as s:
+        sql = text(
+            "UPDATE jobs SET status='running', error=NULL, worker_id=:wid, heartbeat_at=:now WHERE id = ("
+            f"SELECT id FROM jobs WHERE status='queued'{_lane_sql(lane, s.get_bind().dialect.name)} ORDER BY id LIMIT 1) AND status='queued' "
+            "RETURNING id").bindparams(bindparam("now", type_=_TS))
         row = s.execute(sql, {"wid": worker_id, "now": datetime.now(timezone.utc)}).first()
         s.commit()
         return row[0] if row else None

@@ -1,0 +1,39 @@
+# Explicit PostgreSQL opt-in during migration; the default Compose configuration remains on SQLite.
+services:
+  postgres:
+    image: postgres:17-bookworm
+    env_file:
+      - ./data/postgres.env
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U translate -d translate"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+  api:
+    env_file:
+      - ./data/postgres.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://translate@postgres:5432/translate
+    depends_on:
+      postgres:
+        condition: service_healthy
+  worker:
+    env_file:
+      - ./data/postgres.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://translate@postgres:5432/translate
+  worker-fast:
+    env_file:
+      - ./data/postgres.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://translate@postgres:5432/translate
+  backup:
+    env_file:
+      - ./data/postgres.env
+    environment:
+      DATABASE_URL: postgresql+psycopg://translate@postgres:5432/translate
+volumes:
+  postgres-data:

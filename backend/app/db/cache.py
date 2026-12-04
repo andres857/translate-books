@@ -1,9 +1,10 @@
-"""Caché de traducciones persistente en SQLite.
+"""Caché de traducciones persistente en SQL.
 
 `set` solo acumula en memoria (no abre transacción, así no bloquea otras sesiones de escritura como la del
 progreso del worker); `flush` escribe el lote pendiente con un upsert en una transacción corta. Se usa solo
 desde el hilo llamador."""
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.db.models import TranslationCache
@@ -30,6 +31,7 @@ class SqlCache:
             return
         rows = [{"key": k, "translation": v, "model": m} for k, (v, m) in self._pending.items()]
         try:
+            insert = postgres_insert if self.s.get_bind().dialect.name == "postgresql" else sqlite_insert
             stmt = insert(TranslationCache)
             stmt = stmt.on_conflict_do_update(
                 index_elements=[TranslationCache.key],

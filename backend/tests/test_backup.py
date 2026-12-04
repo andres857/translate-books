@@ -1,8 +1,31 @@
 """Copia de la BD (docker-review #06): consistente con WAL, un solo archivo, retención de las N más recientes."""
 import sqlite3
 from datetime import UTC, datetime
+from pathlib import Path
 
 from app.backup import backup_db, next_run, prune
+
+
+def test_postgres_backup_keeps_password_out_of_command_arguments(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from app import backup
+
+    calls = []
+    secret = "synthetic-backup-secret"
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        if argv[0] == "pg_dump":
+            Path(argv[argv.index("--file") + 1]).write_bytes(b"synthetic")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(backup.subprocess, "run", run)
+    backup.backup_postgres(f"postgresql+psycopg://test:{secret}@localhost/translation_test", tmp_path,
+                           datetime.now(UTC))
+    assert calls
+    assert all(secret not in argument for argv, _ in calls for argument in argv)
+    assert calls[0][1]["env"]["PGPASSWORD"] == secret
 
 
 def _wal_db(path):

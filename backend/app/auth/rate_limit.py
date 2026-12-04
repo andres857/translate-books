@@ -4,6 +4,8 @@ from __future__ import annotations
 import math
 from datetime import timedelta
 
+from sqlalchemy import case
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import aware, now, sha256
@@ -16,7 +18,19 @@ def hit(db: Session, buckets: list[tuple[str, int]]) -> int | None:
     window = timedelta(minutes=get_settings().login_window_minutes)
     t = now()
     wait = 0
-    for key, limit in buckets:
+    for key, limit in sorted(buckets):
+        if db.get_bind().dialect.name == "postgresql":
+            expired = AuthRateLimit.window_start <= t - window
+            stmt = postgres_insert(AuthRateLimit).values(bucket=key, window_start=t, count=1)
+            stmt = stmt.on_conflict_do_update(
+                index_elements=[AuthRateLimit.bucket],
+                set_={"window_start": case((expired, t), else_=AuthRateLimit.window_start),
+                      "count": case((expired, 1), else_=AuthRateLimit.count + 1)},
+            ).returning(AuthRateLimit.window_start, AuthRateLimit.count)
+            start, count = db.execute(stmt).one()
+            if count > limit:
+                wait = max(wait, math.ceil((aware(start) + window - t).total_seconds()))
+            continue
         row = db.get(AuthRateLimit, key)
         if row is None:
             row = AuthRateLimit(bucket=key, window_start=t, count=0)

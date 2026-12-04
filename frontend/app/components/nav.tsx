@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { getMethodSettings, methodLabel, SETTINGS_EVENT } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { themeCookie, type Theme } from "@/lib/theme";
 import {
   IconBook, IconChevron, IconCloud, IconFlask, IconHistory, IconKey, IconLayers, IconLogout, IconSettings, IconText,
   IconUsers,
@@ -59,11 +60,19 @@ function NavLink({ item, on }: { item: Item; on: boolean }) {
   );
 }
 
-export function SideNav() {
+export function SideNav({ initialTheme }: { initialTheme: Theme }) {
   const pathname = usePathname() ?? "/";
   const { state, isAdmin, signOut } = useAuth();
   const [open, setOpen] = useState<Record<string, boolean>>({ books: true, admin: true });
   const [method, setMethod] = useState<{ label: string; provider: string } | null>(null);
+  const [theme, setTheme] = useState<Theme>(initialTheme);
+
+  function toggleTheme() {
+    const next: Theme = theme === "dark" ? "light" : "dark";
+    document.cookie = themeCookie(next);
+    document.documentElement.dataset.theme = next;
+    setTheme(next);
+  }
 
   useEffect(() => {
     const load = () =>
@@ -137,6 +146,11 @@ export function SideNav() {
             <span className="sidenav-caption">{isAdmin ? "Administrador" : "Usuario"}</span>
             <span className="sidenav-account-name" title={state.user.email}>{state.user.name}</span>
           </span>
+          <button type="button" className="btn ghost theme-toggle" onClick={toggleTheme}
+            title={theme === "dark" ? "Activar modo claro" : "Activar modo oscuro"}
+            aria-label={theme === "dark" ? "Activar modo claro" : "Activar modo oscuro"}>
+            <span aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>
+          </button>
           <Link href="/change-password" className="btn ghost" title="Cambiar contraseña" aria-label="Cambiar contraseña">
             <IconKey />
           </Link>

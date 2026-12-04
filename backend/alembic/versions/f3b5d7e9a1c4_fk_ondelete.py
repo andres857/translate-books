@@ -3,6 +3,7 @@
 Revision ID: f3b5d7e9a1c4
 Revises: e1f3a5c7b9d2
 """
+import sqlalchemy as sa
 from alembic import op
 
 revision = 'f3b5d7e9a1c4'
@@ -28,6 +29,17 @@ FKS = [
 
 
 def _rebuild(ondelete_of) -> None:
+    if op.get_bind().dialect.name == "postgresql":
+        inspector = sa.inspect(op.get_bind())
+        for table, col, ref, ondelete in FKS:
+            matches = [fk for fk in inspector.get_foreign_keys(table)
+                       if fk["constrained_columns"] == [col] and fk["referred_table"] == ref]
+            if len(matches) != 1 or not matches[0]["name"]:
+                raise RuntimeError(f"Expected exactly one named foreign key for {table}.{col}")
+            name = NAMING["fk"] % {"table_name": table, "column_0_name": col, "referred_table_name": ref}
+            op.drop_constraint(matches[0]["name"], table, type_="foreignkey")
+            op.create_foreign_key(name, table, ref, [col], ["id"], ondelete=ondelete_of(ondelete))
+        return
     for table in dict.fromkeys(t for t, *_ in FKS):
         with op.batch_alter_table(table, recreate="always", naming_convention=NAMING) as b:
             for t, col, ref, ondelete in FKS:

@@ -1,0 +1,14 @@
+# Temporary rollback to the preserved SQLite database. Only use when no writes occurred after cutover.
+services:
+  api:
+    environment:
+      DATABASE_URL: sqlite:////data/app.db
+  worker:
+    environment:
+      DATABASE_URL: sqlite:////data/app.db
+  worker-fast:
+    environment:
+      DATABASE_URL: sqlite:////data/app.db
+  backup:
+    environment:
+      DATABASE_URL: sqlite:////data/app.db

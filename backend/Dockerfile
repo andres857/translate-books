@@ -1,3 +1,8 @@
+FROM postgres:17-bookworm AS pgtools
+RUN mkdir -p /pgtools/bin /pgtools/lib \
+    && cp /usr/lib/postgresql/17/bin/pg_dump /usr/lib/postgresql/17/bin/pg_restore /pgtools/bin/ \
+    && find /usr/lib -name libpq.so.5 -exec cp -L '{}' /pgtools/lib/libpq.so.5 \;
+
 FROM python:3.12-slim-bookworm AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
@@ -10,6 +15,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         fonts-noto-core fonts-noto-mono fonts-liberation \
         ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
+
+COPY --from=pgtools /pgtools/ /opt/pgtools/
+ENV PATH="/opt/pgtools/bin:${PATH}" LD_LIBRARY_PATH="/opt/pgtools/lib"
+RUN ldd /opt/pgtools/bin/pg_dump && ldd /opt/pgtools/bin/pg_restore \
+    && pg_dump --version && pg_restore --version
 
 # Usuario sin privilegios con el mismo UID/GID que el dueño de ./data en el host
 ARG APP_UID=1000
